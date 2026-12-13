@@ -9,12 +9,13 @@ const groups = [
   { name: '自测', kind: 'quiz' },
   { name: '科研工具', kind: 'tools' },
 ].map((group) => Object.assign(group, { count: all.filter((x) => x.category === group.name).length }));
-const byId = {};
+const clinical = require('./clinical');
+const byId = Object.assign({}, clinical.byId);
 const kind = {};
 groups.forEach((group) => { kind[group.name] = group.kind; });
 all.forEach((x) => { byId[x.id] = x; });
 function lookup(id) {
-  return typeof id === 'string' && /^nb\d{3}$/.test(id) ? byId[id] : undefined;
+  return typeof id === 'string' && /^(?:nb\d{3}|c[ctsfj]\d{2})$/.test(id) ? byId[id] : undefined;
 }
 function validIds(value) {
   return Array.isArray(value) ? Array.from(new Set(value.filter(lookup))) : [];
@@ -24,20 +25,31 @@ const queries = (s) => s.trim().split(/\s+/).map(plain).filter(Boolean);
 function items(ids, section, query, likes) {
   const words = queries(query);
   const rows = ids ? ids.map(lookup).filter(Boolean) : all;
+  const matches = words.length && (ids || !section) ? clinical.search('',query) : [];
   const result = [];
   rows.forEach((x) => {
     if (section && section !== '全部' && x.category !== section) return;
     const head = plain(x.category + ' ' + x.title);
+    if (x.type && words.length) {
+      const hit = matches.find(r=>r.id===x.id);
+      if(hit) result.push({id:x.id,title:x.name,category:x.category,kind:'book',summary:x.intro,liked:likes.includes(x.id),rank:hit.rank});
+      return;
+    }
     const body = plain([x.summary].concat(x.lines).join(' '));
     if (words.some((word) => !head.includes(word) && !body.includes(word))) return;
     const line = words.length && x.lines.find((s) => words.some((word) => plain(s).includes(word)));
     const snippet = line ? line.split('\n')[0].replace(/^\d+[.　]\s*/, '').replace(/_+/g, '').trim() : '';
     result.push({
-      id: x.id, title: x.title, category: x.category, kind: kind[x.category],
+      id: x.id, title: x.title, category: x.category, kind: kind[x.category] || 'book',
       summary: snippet || x.summary, liked: likes.includes(x.id),
       rank: words.filter((word) => head.includes(word)).length,
     });
   });
+  if (!ids && !section && words.length) {
+    matches.forEach((x) => result.push({
+      id:x.id, title:x.name, category:x.category, kind:'book', summary:x.intro, rank:x.rank, liked:likes.includes(x.id),
+    }));
+  }
   if (words.length) result.sort((a, b) => b.rank - a.rank);
   return result;
 }

@@ -70,6 +70,7 @@ async function check(browser, mobile) {
   await action('select', icu).waitFor();
   await tap('toggle', icu);
   await page.reload();
+  await tab(3);
   await tab(2);
   assert.equal(await app.locator('[data-wx-tap="select"]').count(), 1);
   await tap('select', icu);

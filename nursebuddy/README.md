@@ -1,16 +1,25 @@
-# nursebuddy 2.0
+# nursebuddy 2.1
 
-护理科研微信小程序。首页可查 52 份项目自制 Word 资料，含 12 个科室的 120 个选题与设计示例、12 套文书、12 套八页汇报讲稿、4 组互动自测、4 份科研工具及 222 条术语。示例仅作科研学习与教学演练，请辨别模拟情境、核对原文，不把范文当成真实经历或研究结果。
+护理科研微信小程序。可从一个护理问题出发，查概念、选理论、找测量工具，整理问卷、记录单和投稿材料。示例仅供科研学习与教学演练，请核对原文，避免把模拟情境当成真实经历或研究结果。
+
+## 资料和工具
+
+- **概念速查和护理理论**　24 个研究概念和 10 个护理理论附有来源和应用示例。可从「心理韧性」「照护负担」等关键词开始，比较定义并梳理研究变量。
+- **量表库和临床记录单**　8 份量表导读介绍适用范围、计分要点及局限，附原表或版本查询入口。另有 10 份记录单，涵盖跌倒复盘、皮肤交接、疼痛复评等情境。导读不能替代正式量表，使用前须核对版本、授权和本机构规范。
+- **问卷与导出**　可在本机按 4 种研究设计和 30 组主题生成 Word 试填稿。每次选取最多 2 组匹配主题，未命中时提供通用题目。Excel 文件内含变量编码表和空白数据录入表。请用模拟或去标识化资料试填，保存和转发前核对文件内容。
+- **样本量与描述统计**　单个率和单个均值按双侧 95% 置信区间的精度估算。两独立组均值按等人数分组、双侧显著性水平 0.05 和效能 80% 初估。脱落率填 10 代表 10%。输入一列数字可查看样本数、均值、样本标准差、中位数、最小值和最大值。
+- **投稿助手**　提供 6 本期刊的投稿指引。请按卡片中的来源核对期刊范围及最新投稿要求。
+- **原有资料库**　52 份自制 Word 资料，含 12 个科室的 120 个选题与设计示例、12 套文书、12 套八页汇报讲稿、4 组互动自测、4 份科研工具及 222 条术语。PICO 问题生成器和文献检索继续可用。
 
 ## 本机使用
 
-在微信开发者工具选择「小程序 → 导入项目」，指向含 project.config.json 的目录，使用自己的小程序 AppID。无须配置云开发或提供 AppSecret。客户端不会向用户索取手机号，收藏、浏览和文档打开记录、测验成绩及主动保存的 PICO 草稿留在当前设备。请勿填写身份信息或个人病历。
+解压 `nursebuddy-微信小程序-2.1.zip`。在微信开发者工具选择「小程序 → 导入项目」，指向含 `project.config.json` 的目录，使用自己的小程序 AppID。无须配置云开发或提供 AppSecret。客户端不会向用户索取手机号，收藏、浏览和文档打开记录、测验成绩及主动保存的 PICO 草稿留在当前设备。请勿填写身份信息或个人病历。
 
-打开资料可查看全文、复制、收藏和下载。Word 内容在包内，通过微信文档预览菜单另存或转发，重复打开复用同一文件路径，不设下载次数限制。分享只包含资料编号或工具入口。
+打开资料可查看全文、复制、收藏和下载。已有资料随包提供，问卷、记录及卡片文档在本机生成。通过微信文档预览菜单另存或转发，重复打开复用同一文件路径，不设下载次数限制。分享只包含资料编号或工具入口。
 
 ## 联网查文献
 
-输入关键词、题名、作者、DOI 或 PMID。点击检索会把检索词发送至相应的公共学术索引。返回的题录可直接浏览，摘要与开放全文取决于来源是否提供。未对接需单独授权的收费数据库。微信中可复制文章链接在浏览器核查。
+输入关键词、题名、作者、DOI 或 PMID。点击检索会把检索词发送至相应的公共学术索引。点击资料卡「查摘要」会发送该文献的公开编号。返回的题录可直接浏览，摘要与开放全文取决于来源是否提供。未对接需单独授权的收费数据库。微信中可复制文章链接在浏览器核查。
 
 正式使用前，在小程序的开发管理、开发设置、服务器域名中将以下两个地址加入 request 合法域名，并刷新开发者工具的项目配置。
 
@@ -21,6 +30,22 @@
 
 ## 从仓库构建
 
-仓库保留 touristappid。依次运行 `node scripts/resources.cjs`、`node scripts/buddy-preview.cjs`、`node scripts/package-buddy.cjs --appid 你的小程序AppID`。AppID 只写入本次交付 ZIP。不要提交个人配置、AppSecret 或登录资料。使用 `node tests/check.cjs`、`node tests/buddy-package.cjs`、`node tests/buddy-preview.cjs`、`node tests/buddy-literature.cjs` 验证。电脑装有微信开发者工具时，可运行 `./scripts/check-buddy-wechat.ps1` 独立检查 WXML、WXSS。
+从仓库根目录运行 `node scripts/package-buddy.cjs`。默认保留 `touristappid`。如需预填账号，在命令末尾加 `--appid 你的小程序AppID`，实际 AppID 只写入本次交付 ZIP。不要提交个人配置、AppSecret 或登录资料。
 
-资源由 scripts/resources.cjs 与同目录 buddy-topics.cjs、buddy-examples.cjs 生成；更新时保留原编号。resources/ 仅用于独立下载，正式打包不重复打入。图片用 Node 和 sharp 运行 scripts/buddy-art.cjs 生成。
+脚本将项目文件直接放在 ZIP 根目录，逐个解压比对，并在 `交付/` 写入 `nursebuddy-微信小程序-2.1.zip` 和 `SHA256SUMS-nursebuddy-2.1.txt`。打包仅包含指定的配置、页面、模块、说明文件和 `assets/` 目录中的 PNG 图片。新增图标文件名使用英文字母、数字、短横线或下划线，以字母或数字开头。
+
+更新原有资料时先运行 `node scripts/resources.cjs`，保留 `buddy-topics.cjs` 和 `buddy-examples.cjs` 中对应的资料编号。`resources/` 仅供独立下载，正式打包时不重复加入。图片可用 Node 和 sharp 运行 `scripts/buddy-art.cjs` 和 `scripts/buddy-clinical-art.cjs` 生成。更新浏览器预览运行 `node scripts/buddy-preview.cjs`。
+
+```powershell
+node tests/check.cjs
+node tests/calculations.cjs
+node tests/buddy-office.cjs
+node tests/buddy-clinical.cjs
+node tests/buddy-survey.cjs
+node tests/buddy-workbench.cjs
+node tests/buddy-literature.cjs
+node tests/buddy-preview.cjs
+node tests/buddy-package.cjs
+```
+
+打包测试使用临时目录。电脑装有微信开发者工具时，可运行 `./scripts/check-buddy-wechat.ps1` 独立检查 WXML、WXSS。

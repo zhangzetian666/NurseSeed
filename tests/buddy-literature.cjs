@@ -146,7 +146,8 @@ async function live() {
     p.on('response', (r) => { if (r.status() === 200 && r.headers()['access-control-allow-origin']) hosts.add(new URL(r.url()).host); });
     let failed = 0;
     for (const [query, field] of [['老年患者跌倒', 'any'], ['pressure injury', 'title'],
-      ['Aiken LH', 'author'], ['https://doi.org/10.1136/bmj.n71', 'doi'], ['PMID:33780438', 'any']]) {
+      ['Aiken LH', 'author'], ['https://doi.org/10.1136/bmj.n71', 'doi'], ['PMID:33780438', 'any'],
+      ['PMID:17474940','doi'], ['PMID:5197607','doi'], ['PMID:12964174','doi']]) {
       const results = await search(query, field);
       if (!results.rows.length) failed++;
       console.log(query, results.rows.length, results.rows[0]?.link || '', results.errors.join(' '));

@@ -1,0 +1,20 @@
+/* Native tag defaults are global in WeChat. */
+page { background:#f1f6fc; color:#202d43; font-size:28rpx; line-height:1.55; }
+view, text, button, input, image { box-sizing:border-box; }
+button { margin:0; padding:0; border-radius:20rpx; display:flex; align-items:center; justify-content:center; font-size:28rpx; font-weight:600; line-height:1.35; background:transparent; }
+button::after { border:0; }
+input { height:80rpx; font-size:28rpx; }
+.search input { margin-left:14rpx; flex:1; min-width:0; }
+.online-entry[disabled] { color:white; background:#669e96; }
+.shortcut image { height:92rpx; width:92rpx; margin-bottom:10rpx; }
+.cover image { position:absolute; width:49rpx; height:49rpx; bottom:9rpx; right:8rpx; }
+.counts>view { flex:1; font-size:25rpx; color:#496663; text-align:center; }
+.dock button { margin-top:0; flex:1; }
+.dock image { margin-right:12rpx; }
+.field input { border:1rpx solid #dde9e7; border-radius:17rpx; background:#f8fafa; padding:0 20rpx; margin-top:13rpx; }
+.actions text { padding:10rpx 0; }
+.tab image { width:42rpx; height:42rpx; margin-bottom:3rpx; }
+.nb-duo>view { width:48.65%; margin-top:15rpx; }
+.nb-strip image,.nb-mini { width:51rpx; height:51rpx; margin-right:15rpx; }
+.nb-lesson text { font-size:19rpx; color:#1d68db; font-weight:bold; margin:0 11rpx 0 3rpx; }
+.nb-opt text { font-size:20rpx; opacity:.8; }

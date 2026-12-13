@@ -5,12 +5,16 @@ const path = require('node:path');
 const { createHash } = require('node:crypto');
 const JSZip = require('../src/vendor/jszip.js');
 
-const name = 'nursebuddy-微信小程序-2.0.zip';
-const manifest = 'SHA256SUMS-nursebuddy-2.0.txt';
+const version = '2.1';
+const name = 'nursebuddy-微信小程序-' + version + '.zip';
+const manifest = 'SHA256SUMS-nursebuddy-' + version + '.txt';
 const files = [
-  'project.config.json', 'app.js', 'app.json', 'sitemap.json', 'README.md',
+  'project.config.json', 'app.js', 'app.json', 'app.wxss', 'sitemap.json', 'README.md',
   'pages/index/index.js', 'pages/index/index.json', 'pages/index/index.wxml', 'pages/index/index.wxss',
   'lib/buddy-data.js', 'lib/word-data.js', 'lib/library.js', 'lib/literature.js',
+  'lib/clinical.js', 'lib/clinical-library.js', 'lib/clinical-more.js',
+  'lib/clinical-forms.js', 'lib/clinical-scales.js', 'lib/office.js',
+  'lib/calculations.js', 'lib/workbench.js', 'lib/survey.js',
 ];
 
 function checkPath(file, directory = false, optional = false) {

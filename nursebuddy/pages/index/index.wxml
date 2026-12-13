@@ -1,5 +1,83 @@
-<view class="screen {{view === 'main' ? 'with-tabs' : ''}}">
+<view class="screen {{view === 'main' ? 'with-tabs' : ''}} {{view==='main' && tab===0 && !q?'nb-home':''}}">
   <block wx:if="{{view === 'main'}}">
+    <block wx:if="{{tab === 4 || tab === 5}}">
+      <view class="nb-banner nb-library {{tab === 5 ? 'theory-blue' : ''}}">
+        <view class="nb-eyebrow">{{tab === 5 ? 'NURSING THEORY' : 'NURSING SCALES'}}</view>
+        <view class="nb-title">{{tab === 5 ? '护理理论库' : '量表库'}}</view>
+        <view class="nb-caption">{{tab === 5 ? counts.theory + ' 个理论与模型 · 从选题到理论框架' : counts.scale + ' 张量表资料卡 · 计分说明与原始出处'}}</view>
+        <view class="search">
+          <image src="/assets/search.png" class="icon"/>
+          <input value="{{libraryQuery}}" bindinput="libraryFilter" placeholder="{{tab === 5 ? '搜理论、学者、概念或应用场景' : '搜量表名称、缩写或评估方向'}}" maxlength="80"/>
+          <image wx:if="{{libraryQuery}}" src="/assets/clear.png" class="icon" bindtap="clearLibrary"/>
+        </view>
+      </view>
+      <block wx:if="{{!libraryQuery}}">
+        <view class="nb-duo">
+          <view class="nb-card" bindtap="catalogOpen" data-type="{{tab===5?'theory':'scale'}}">
+            <image class="nb-mini" src="/assets/tool-{{tab===5?'journal':'scale'}}.png"/>
+            <view class="nb-strong">{{tab === 5 ? '全部理论' : '按分类浏览'}} 〉</view>
+            <view class="nb-note">{{tab === 5 ? '作者与核心概念' : '心理、功能、症状'}}</view>
+          </view>
+          <view class="nb-card" bindtap="catalogOpen" data-type="{{tab===5?'theory':'scale'}}" data-mode="{{tab===5?'group':'scene'}}">
+            <image class="nb-mini" src="/assets/tool-{{tab===5?'heart':'survey'}}.png"/>
+            <view class="nb-strong">{{tab === 5 ? '按主题分类' : '按场景速查'}} 〉</view>
+            <view class="nb-note">{{tab === 5 ? '自护、沟通与适应' : '睡眠、疼痛、康复'}}</view>
+          </view>
+        </view>
+        <view wx:if="{{tab === 5}}" class="nb-card nb-gap">
+          <view class="nb-heading">理论怎么用</view>
+          <view class="nb-duo">
+            <view wx:for="{{lessons}}" wx:key="*this" class="nb-lesson" bindtap="catalogOpen" data-type="theory" data-lesson="{{index}}">
+              <text>0{{index+1}}</text>{{item}}
+            </view>
+          </view>
+        </view>
+        <view wx:else class="nb-card nb-gap">
+          <view class="nb-heading">常用量表</view>
+          <view class="nb-wrap"><text wx:for="{{scales}}" wx:key="id" class="nb-tag" bindtap="select" data-id="{{item.id}}">{{item.abbr}}</text></view>
+          <view class="nb-note">资料卡可导出。使用量表原题前，请核对版本与授权。</view>
+        </view>
+      </block>
+      <view class="nb-heading nb-spaced">{{libraryQuery?'搜索结果':tab===4?'量表资料':'理论导读'}}</view>
+      <view wx:if="{{libraryQuery && !libraryHits.length}}" class="nb-card">没有匹配结果，试试更短的关键词。</view>
+      <view class="nb-card nb-line row" wx:for="{{libraryQuery ? libraryHits : tab === 4 ? scales : theories}}" wx:key="id" bindtap="select" data-id="{{item.id}}">
+        <view class="grow"><view class="nb-strong">{{item.name}}</view><view class="nb-note">{{item.abbr}} · {{item.group}}</view></view>
+        <image class="chev" src="/assets/next.png"/>
+      </view>
+    </block>
+    <block wx:else>
+    <block wx:if="{{tab === 0 && !q}}">
+      <swiper class="nb-swiper" autoplay="{{true}}" interval="5000" duration="400" circular="{{true}}" indicator-dots="{{true}}" indicator-color="rgba(255,255,255,.45)" indicator-active-color="#fff">
+        <swiper-item wx:for="{{banners}}" wx:key="route">
+          <view class="nb-banner nb-slide {{item.color}}" bindtap="bannerTap" data-route="{{item.route}}">
+            <view class="nb-orb"></view><view class="nb-cross">+</view>
+            <view class="nb-title">{{item.title}}</view>
+            <view class="nb-caption">{{item.sub}} 〉</view>
+          </view>
+        </swiper-item>
+      </swiper>
+      <view class="nb-duo nb-grid">
+        <view wx:for="{{tiles}}" wx:key="icon" class="nb-tool row" bindtap="launch" data-i="{{index}}">
+          <view class="grow"><view class="nb-strong">{{item.name}}</view><view class="nb-note">{{item.hint}}</view></view>
+          <image class="nb-tool-icon" src="/assets/tool-{{item.icon}}.png"/>
+          <text wx:if="{{index===0}}" class="nb-hot">hot</text>
+        </view>
+      </view>
+      <view class="nb-strip row" bindtap="catalogOpen" data-type="journal"><image src="/assets/tool-journal.png"/><text class="grow nb-strong">投稿助手</text><text>〉</text></view>
+      <view class="nb-concepts">
+        <view class="row"><view class="nb-heading">概念速查</view><text class="grow nb-total">{{counts.concept}} 个概念 · {{directions}} 个护理方向</text>
+          <text class="nb-more" bindtap="catalogOpen" data-type="concept">全部概念 〉</text>
+        </view>
+        <view class="nb-sub">概念怎么定义、用什么量表测、理论怎么选</view>
+        <view class="nb-wrap"><text wx:for="{{concepts}}" wx:key="id" class="nb-tag" data-id="{{item.id}}" bindtap="select">{{item.name}}</text></view>
+      </view>
+      <view class="nb-tips">
+        <view class="row between"><view class="nb-heading">科研小贴士</view><text class="nb-next" bindtap="nextTip">换一条</text></view>
+        <view class="nb-tiptext">{{tips[tipIndex]}}</view>
+      </view>
+      <view class="nb-strip row" bindtap="catalogOpen" data-type="form"><image src="/assets/tool-survey.png"/><text class="grow nb-strong">临床记录单</text><text class="nb-note">{{counts.form}} 个场景 · 可填写导出 〉</text></view>
+      <view class="nb-heading nb-spaced">护理科研资料</view>
+    </block>
     <view class="heading" wx:if="{{tab === 1 || tab === 2}}">
       <text class="h1">{{tab === 1 ? '全部资料' : '我的收藏'}}</text>
       <text class="small">{{tab === 1 ? count : likes.length}} 份</text>
@@ -11,12 +89,6 @@
       <button bindtap="showLiterature" class="online-entry">联网查文献</button>
     </view>
     <block wx:if="{{tab === 0 && !q}}">
-      <view class="hero" bindtap="browse" data-category="选题库">
-        <image class="hero-art" src="/assets/notebook.png" mode="aspectFit"/>
-        <view class="hero-title">护理科研选题库</view>
-        <view class="hero-sub">12 个科室 · 120 个选题方向</view>
-        <view class="hero-link">浏览选题<image src="/assets/arrow.png"/></view>
-      </view>
       <view class="quick">
         <view wx:for="{{quick}}" wx:key="kind" class="shortcut" bindtap="shortcut" data-kind="{{item.kind}}">
           <image src="/assets/{{item.kind}}.png"/><text>{{item.name}}</text>
@@ -48,6 +120,9 @@
         </view>
       </view>
       <view class="panel menus">
+        <view class="row" bindtap="browse"><image src="/assets/topic.png" class="mini"/><text class="grow">全部科研资料</text><text class="muted">{{count}} 份</text><image src="/assets/next.png" class="chev"/></view>
+        <view class="row" bindtap="catalogOpen" data-type="concept"><image src="/assets/tool-heart.png" class="mini"/><text class="grow">概念速查</text><image src="/assets/next.png" class="chev"/></view>
+        <view class="row" bindtap="catalogOpen" data-type="form"><image src="/assets/tool-survey.png" class="mini"/><text class="grow">临床记录单</text><image src="/assets/next.png" class="chev"/></view>
         <view class="row" bindtap="showLiterature"><image src="/assets/book.png" class="mini"/><text class="grow">联网查文献</text><image src="/assets/next.png" class="chev"/></view>
         <view class="row" bindtap="showTool"><image src="/assets/pico.png" class="mini"/><text class="grow">PICO 问题生成器</text><text class="link" wx:if="{{draft}}">本机草稿</text><image src="/assets/next.png" class="chev"/></view>
         <view class="row" bindtap="showTerms"><image src="/assets/term.png" class="mini"/><text class="grow">科研术语速查</text><image src="/assets/next.png" class="chev"/></view>
@@ -86,9 +161,10 @@
       <button class="light compact" bindtap="browse">浏览全部资料</button>
     </view>
     <view class="foot">资料供科研与教学参考 · 支持重复下载</view>
+    </block>
     <view class="tabs">
-      <view wx:for="{{tabs}}" wx:key="name" bindtap="go" data-tab="{{index}}" class="tab {{tab === index ? 'selected' : ''}}">
-        <image src="/assets/{{item.icon}}{{tab === index ? '-on' : ''}}.png"/><text>{{item.name}}</text>
+      <view wx:for="{{tabs}}" wx:key="name" bindtap="go" data-tab="{{item.id}}" class="tab {{tab === item.id ? 'selected' : ''}}">
+        <image src="/assets/{{item.icon}}{{tab === item.id ? '-on' : ''}}.png"/><text>{{item.name}}</text>
       </view>
     </view>
   </block>
@@ -98,7 +174,161 @@
       <view class="row" bindtap="close"><image src="/assets/back.png" class="icon"/>返回</view>
       <button class="plain" open-type="share"><image class="icon" src="/assets/share.png"/>分享</button>
     </view>
-    <block wx:if="{{view === 'literature'}}">
+    <block wx:if="{{view === 'catalog'}}">
+      <view class="nb-banner nb-catalog {{catalog === 'concept' ? 'paper-grid' : ''}}">
+        <image wx:if="{{catalog === 'concept'}}" src="/assets/tool-heart.png" class="nb-watermark"/>
+        <view class="nb-eyebrow">{{catalogTitle[0]}}</view>
+        <view class="nb-title">{{catalogTitle[1]}}</view>
+        <view class="nb-caption">{{filters[0].count}} {{catalog==='journal'?'本期刊 · 查看投稿入口':'条资料 · 附原始出处'}}</view>
+      </view>
+      <view class="search nb-gap"><image src="/assets/search.png" class="icon"/>
+        <input value="{{catalogQuery}}" bindinput="catalogInput" placeholder="搜中文名、英文名、作者或关键词" maxlength="120"/>
+        <image wx:if="{{catalogQuery}}" class="icon" src="/assets/clear.png" bindtap="resetCatalog"/>
+      </view>
+      <view class="nb-card nb-gap">
+        <view class="nb-heading">{{mode==='scene'?'按场景速查':catalogTitle[2]}}</view>
+        <view class="nb-filters"><view wx:for="{{filters}}" wx:key="name" class="nb-opt {{chosen===item.name?'nb-chosen':''}}" bindtap="selectGroup" data-group="{{item.name}}">{{item.name}}<text> {{item.count}}</text></view></view>
+      </view>
+      <view class="row between nb-spaced"><view class="nb-heading">{{lesson?lessons[lesson]:chosen+' · '+catalogRows.length}}</view><text class="nb-action" bindtap="resetCatalog">重置筛选</text></view>
+      <view class="nb-card nb-line" wx:for="{{catalogRows}}" wx:key="id" bindtap="select" data-id="{{item.id}}">
+        <view class="row"><view class="nb-strong grow">{{item.name}}</view><text class="nb-type">{{item.group}}</text></view>
+        <view class="nb-note">{{item.abbr}}</view>
+        <view class="nb-summary">{{item.intro}}</view>
+      </view>
+      <view wx:if="{{!catalogRows.length}}" class="nb-card">没有匹配的资料。试试其他关键词或重置筛选。</view>
+    </block>
+    <block wx:elif="{{view === 'clinical'}}">
+      <view class="nb-reading {{expandedFont?'nb-large':''}}">
+        <view class="nb-card paper-grid">
+          <view class="row between">
+            <text class="nb-type">{{current.group}}</text>
+            <text class="grow"></text>
+            <text class="nb-action" bindtap="enlarge">{{expandedFont?'标准字号':'放大字号'}}</text>
+            <view class="row nb-action" bindtap="toggle" data-id="{{current.id}}"><image class="icon" src="/assets/{{liked?'saved':'star'}}.png"/>{{liked?'已收藏':'收藏'}}</view>
+          </view>
+          <view class="nb-detail-title">{{current.name}}</view>
+          <view class="nb-english">{{current.abbr}}</view>
+          <text class="nb-prose" user-select="{{true}}">{{current.intro}}</text>
+        </view>
+        <view class="nb-duo nb-panes" wx:if="{{current.type==='theory'}}">
+          <view class="nb-opt {{focus===index?'nb-chosen':''}}" wx:for="{{panels}}" wx:key="*this" data-i="{{index}}" bindtap="focusSection">{{item}}</view>
+        </view>
+        <view class="nb-card nb-gap" wx:if="{{current.type==='form'}}">
+          <view class="row between"><view class="nb-heading">记录练习 · {{recorded}}/{{current.fields.length}}</view><text class="nb-action" bindtap="resetRecord">清空</text></view>
+          <view class="nb-note">单选，再点可取消。请只用模拟场景，勿作病历。导出文件会包含所选内容。</view>
+          <view class="field" wx:for="{{current.fields}}" wx:for-item="field" wx:for-index="fi" wx:key="label">
+            <view class="nb-strong">{{fi+1}}. {{field.label}}</view>
+            <view class="nb-wrap">
+              <text wx:for="{{field.options}}" wx:key="*this" class="nb-opt {{answers[fi]===item?'nb-chosen':''}}" bindtap="record" data-i="{{fi}}" data-j="{{index}}">{{item}}</text>
+            </view>
+          </view>
+          <button class="light" bindtap="copyRecord">复制记录</button>
+        </view>
+        <view class="nb-card nb-gap" wx:if="{{current.model.length && focus===1}}">
+          <view class="nb-heading">研究框架示例</view>
+          <view class="nb-note">依次明确起点、观察过程和结局，再按研究设计调整时间关系。</view>
+          <view wx:for="{{current.model}}" wx:key="*this" class="nb-node">
+            <view wx:if="{{index}}" class="nb-down">↓</view><view class="nb-box">{{item}}</view>
+          </view>
+        </view>
+        <block wx:for="{{current.sections}}" wx:key="title">
+          <view class="nb-card nb-gap" wx:if="{{current.type!=='theory'||(focus===0 && index<4)||(focus===1 && index===4)||(focus===2 && index===5)}}">
+            <view class="row between"><view class="nb-heading grow">{{item.title}}</view><text class="nb-action" bindtap="copySection" data-i="{{index}}">复制</text></view>
+            <text class="nb-prose" user-select="{{true}}">{{item.body}}</text>
+          </view>
+        </block>
+        <view class="nb-card nb-gap" wx:if="{{comparison && (focus===0 || focus===3)}}">
+          <view class="nb-heading">{{focus===3?'这个理论适合我的课题吗？':'相似理论辨析'}}</view>
+          <view class="nb-prose">{{current.name}}关注什么？{{current.intro}}</view>
+          <view class="nb-prose">{{comparison.name}}关注什么？{{comparison.intro}}</view>
+          <view class="nb-note">把你的主要研究问题分别代入两种框架，核对能实际观察的变量与时间顺序。</view>
+          <view class="nb-wrap"><text class="nb-tag" bindtap="select" data-id="{{comparison.id}}">{{comparison.name}} 〉</text></view>
+        </view>
+        <view wx:if="{{current.type==='theory' && focus!==3}}" class="nb-strip row" bindtap="focusSection" data-i="3">
+          <image src="/assets/tool-journal.png"/><text class="grow">文献与答疑</text><text class="nb-action">{{refs.length}} 个出处 〉</text>
+        </view>
+        <view class="nb-card nb-gap" wx:else>
+          <view class="nb-heading">来源与原文</view>
+          <view class="nb-note">可在浏览器或导出的 Word 中打开链接。查摘要会将公开编号发送至学术索引，部分原文需订阅。</view>
+          <view class="nb-ref" wx:for="{{refs}}" wx:key="url">
+            <text class="nb-caption-ref" user-select="{{true}}">{{index+1}}. {{item.title}}</text>
+            <text class="address" user-select="{{true}}">{{item.url}}</text>
+            <view class="row nb-refs-line">
+              <text class="grow nb-note">{{item.label}}</text>
+              <text class="nb-action" wx:if="{{item.query}}" bindtap="queryRef" data-i="{{index}}">查摘要</text>
+              <text class="nb-action" bindtap="copyRef" data-i="{{index}}">复制出处</text>
+              <text class="nb-action" bindtap="copyRef" data-i="{{index}}" data-url="yes">复制链接</text>
+            </view>
+          </view>
+        </view>
+        <view class="nb-card nb-gap" wx:if="{{relations.length}}">
+          <view class="nb-heading">关联资料</view>
+          <view class="row nb-related" wx:for="{{relations}}" wx:key="id" bindtap="select" data-id="{{item.id}}">
+            <text class="nb-type">{{item.category}}</text><text class="grow">{{item.name}}</text><image class="chev" src="/assets/next.png"/>
+          </view>
+        </view>
+        <view class="foot">{{current.type==='scale'?'导出内容为资料卡，不含量表原题。':'供学习与科研参考，请结合原始资料核对。'}}</view>
+        <view class="doc-space"></view>
+        <view class="dock">
+          <button class="light" bindtap="copyClinical">复制全文</button>
+          <button class="primary" bindtap="download" loading="{{downloading}}" disabled="{{downloading}}">{{current.type==='scale'?'导出资料卡 Word':'导出 Word'}}</button>
+        </view>
+      </view>
+    </block>
+    <block wx:elif="{{view==='survey'}}">
+      <view class="nb-banner nb-catalog rose">
+        <view class="nb-eyebrow">QUESTIONNAIRE</view><view class="nb-title">问卷设计助手</view>
+        <view class="nb-caption">按研究主题选取问题，生成变量与编码表</view>
+      </view>
+      <view class="nb-duo nb-panes">
+        <view class="nb-opt {{surveyTab===0?'nb-chosen':''}}" bindtap="surveyMode" data-i="0">问卷设计 · Word</view>
+        <view class="nb-opt {{surveyTab===1?'nb-chosen':''}}" bindtap="surveyMode" data-i="1">资料收集表 · Excel</view>
+      </view>
+      <view class="nb-card nb-gap">
+        <view class="row between"><view class="nb-heading">研究信息</view><text class="nb-action" bindtap="surveyExample">填入示例</text></view>
+        <view class="nb-note">仅填课题信息，勿输入个人信息。生成内容是自拟初稿，正式使用前需预试与审核。</view>
+        <view class="field" wx:for="{{surveyLabels}}" wx:key="*this"><view class="nb-strong">{{item}}</view>
+          <input value="{{surveyValues[index]}}" bindinput="surveyChange" data-i="{{index}}" placeholder="{{exampleSurvey[index]}}" maxlength="100"/>
+        </view>
+        <view class="field nb-strong">研究类型</view>
+        <view class="nb-wrap"><text wx:for="{{designs}}" wx:key="*this" class="nb-opt {{design===index?'nb-chosen':''}}" bindtap="surveyDesign" data-i="{{index}}">{{item}}</text></view>
+        <view wx:if="{{problem}}" class="paper-alert">{{problem}}</view>
+        <button class="primary" bindtap="createSurvey">{{surveyTab?'生成变量与编码表':'生成问卷初稿'}}</button>
+      </view>
+      <view id="survey-output" class="nb-output" wx:if="{{generated}}"><view class="nb-card">
+        <view class="row between"><view class="nb-heading">{{surveyTab?'资料收集表':'问卷预览'}}</view><text class="nb-action" bindtap="copySurvey">复制内容</text></view>
+        <button class="light" bindtap="saveSurvey" loading="{{downloading}}">{{surveyTab?'导出 Excel':'导出 Word'}}</button>
+        <block wx:if="{{surveyTab}}">
+          <view class="nb-note">Excel 含变量编码表和空白数据录入表，按编号和测次逐行填写。</view>
+          <view class="nb-ref" wx:for="{{generated.table}}" wx:key="*this"><text user-select="{{true}}">{{item}}</text></view>
+        </block>
+        <text wx:else class="nb-prose" user-select="{{true}}">{{generated.body}}</text>
+      </view></view>
+    </block>
+    <block wx:elif="{{view==='calc'}}">
+      <view class="nb-banner nb-catalog"><view class="nb-eyebrow">RESEARCH TOOLS</view><view class="nb-title">{{calcIndex===3?'统计分析':'样本量估算'}}</view></view>
+      <view class="nb-wrap" wx:if="{{calcIndex!==3}}">
+        <text class="nb-opt {{index===calcIndex?'nb-chosen':''}}" wx:for="{{calcNames}}" wx:key="*this" data-i="{{index}}" bindtap="chooseCalc">{{item}}</text>
+      </view>
+      <view class="nb-card nb-gap">
+        <view class="row between"><view class="nb-heading">{{calc.name}}</view><text class="nb-action" bindtap="numberExample">填入示例</text></view>
+        <view class="nb-summary">{{calc.intro}}</view>
+        <view class="field" wx:for="{{calc.fields}}" wx:key="name">
+          <view class="nb-strong">{{item.name}}</view><input bindinput="numberInput" data-i="{{index}}" value="{{numbers[index] || ''}}" placeholder="{{item.hint}}" maxlength="2000"/>
+          <view class="nb-note">{{item.hint}}</view>
+        </view>
+        <view wx:if="{{problem}}" class="paper-alert">{{problem}}</view>
+        <button class="primary" bindtap="compute">开始计算</button>
+      </view>
+      <view id="calc-output" class="nb-output" wx:if="{{computed}}"><view class="nb-card">
+        <view class="row between"><view class="nb-heading">结果与计算依据</view><text class="nb-action" bindtap="copyNumbers">复制结果</text></view>
+        <text class="nb-prose" user-select="{{true}}">{{computed}}</text>
+      </view></view>
+      <view class="nb-card nb-gap"><view class="nb-heading">参考来源</view><view class="nb-summary">{{calc.ref.title}}</view>
+        <text class="address" user-select="{{true}}">{{calc.ref.url}}</text><button class="light" bindtap="copyFormula">复制来源链接</button>
+      </view>
+    </block>
+    <block wx:elif="{{view === 'literature'}}">
       <view class="heading"><text class="h1">联网查文献</text><text class="small">中英文检索</text></view>
       <view class="paper-filter">
         <view class="chip {{paperField === index ? 'active' : ''}}" wx:for="{{paperFields}}" wx:key="id"
@@ -114,6 +344,15 @@
       <view class="external-note">
         <image src="/assets/privacy.png" class="icon"/>
         <text class="grow">提交后，检索词会发送至 Crossref 或 Europe PMC。请勿输入身份信息或患者病历。</text>
+      </view>
+      <view wx:if="{{sourcePreview && !papers.length}}" class="nb-card">
+        <view class="nb-heading">资料卡所引文献</view>
+        <text class="nb-caption-ref" user-select="{{true}}">{{sourcePreview.title}}</text>
+        <text class="address" user-select="{{true}}">{{sourcePreview.url}}</text>
+        <view class="row nb-refs-line"><text class="grow nb-note">{{sourcePreview.label}}</text>
+          <text class="nb-action" bindtap="copyRef" data-i="{{sourcePreview.index}}">复制出处</text>
+          <text class="nb-action" bindtap="copyRef" data-i="{{sourcePreview.index}}" data-url="yes">复制链接</text>
+        </view>
       </view>
       <block wx:if="{{!paperSent}}">
         <view class="row list-head"><text class="h2 grow">检索示例</text><text class="small">点选填入</text></view>
@@ -134,15 +373,15 @@
         <view class="panel inset citation" wx:for="{{papers}}" wx:key="index">
           <view class="row between"><text class="type topic">{{item.source}}</text><text class="small">{{item.year}}</text></view>
           <view class="strong cite-title" bindtap="togglePaper" data-index="{{index}}">{{item.title}}</view>
-          <view wx:if="{{item.authors}}" class="small author" selectable="{{true}}">{{item.authors}}</view>
+          <view wx:if="{{item.authors}}" class="small author" user-select="{{true}}">{{item.authors}}</view>
           <view wx:if="{{item.journal}}" class="journal">{{item.journal}}</view>
-          <text class="abstract" wx:if="{{item.summary}}" selectable="{{true}}">{{item.summary}}</text>
+          <text class="abstract" wx:if="{{item.summary}}" user-select="{{true}}">{{item.summary}}</text>
           <view class="small abstract" wx:else>该来源未提供摘要。</view>
           <block wx:if="{{item.open}}">
-            <view wx:if="{{item.doi}}" class="small">DOI　<text selectable="{{true}}">{{item.doi}}</text></view>
-            <view wx:if="{{item.pmid}}" class="small">PMID　<text selectable="{{true}}">{{item.pmid}}</text></view>
-            <text class="address" selectable="{{true}}">{{item.link}}</text>
-            <text class="address" wx:if="{{item.full && item.full !== item.link}}" selectable="{{true}}">{{item.full}}</text>
+            <view wx:if="{{item.doi}}" class="small">DOI　<text user-select="{{true}}">{{item.doi}}</text></view>
+            <view wx:if="{{item.pmid}}" class="small">PMID　<text user-select="{{true}}">{{item.pmid}}</text></view>
+            <text class="address" user-select="{{true}}">{{item.link}}</text>
+            <text class="address" wx:if="{{item.full && item.full !== item.link}}" user-select="{{true}}">{{item.full}}</text>
           </block>
           <view class="row cite-actions">
             <text class="link grow" data-index="{{index}}" bindtap="togglePaper">{{item.open ? '收起' : item.summary ? '展开摘要' : '查看题录'}}</text>
@@ -182,7 +421,7 @@
         <button class="primary" bindtap="generate">组合研究问题</button>
       </view>
       <view class="panel inset result" wx:if="{{result}}">
-        <view class="strong">研究问题</view><view class="paragraph" selectable="{{true}}">{{result}}</view>
+        <view class="strong">研究问题</view><view class="paragraph" user-select="{{true}}">{{result}}</view>
         <button class="light" bindtap="copy">复制问题</button>
       </view>
     </block>
@@ -216,8 +455,8 @@
         </view>
         <block wx:if="{{kind !== 'quiz' || (reveal && !quiz)}}">
           <view class="line" wx:for="{{lines}}" wx:key="n">
-            <view class="row"><text class="number">{{item.n}}</text><text class="grow strong" selectable="{{true}}">{{item.title}}</text></view>
-            <view wx:if="{{item.body}}" class="body-copy" selectable="{{true}}">{{item.body}}</view>
+            <view class="row"><text class="number">{{item.n}}</text><text class="grow strong" user-select="{{true}}">{{item.title}}</text></view>
+            <view wx:if="{{item.body}}" class="body-copy" user-select="{{true}}">{{item.body}}</view>
           </view>
         </block>
       </view>

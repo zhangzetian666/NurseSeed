@@ -49,6 +49,27 @@
   view, scroll-view { display: block; }
   scroll-view { scrollbar-width: none; }
   scroll-view::-webkit-scrollbar, #app::-webkit-scrollbar { display: none; }
+  swiper {
+    display: block; position: relative; isolation: isolate; height: 150px; overflow: hidden;
+    touch-action: pan-y; user-select: none; -webkit-user-select: none;
+  }
+  swiper-item {
+    display: block; position: absolute; inset: 0; width: 100%; height: 100%;
+    box-sizing: border-box; overflow: hidden; visibility: hidden;
+  }
+  swiper-item[data-preview-active] { visibility: visible; }
+  swiper > .preview-dots {
+    position: absolute; bottom: 0; left: 50%; transform: translateX(-50%);
+    display: flex; align-items: center; justify-content: center; z-index: 1;
+  }
+  swiper > .preview-dots button {
+    display: grid; place-items: center; width: 17px; height: 26px; margin: 0; padding: 0;
+    border: none; background: transparent;
+  }
+  swiper > .preview-dots button::before {
+    content: ''; display: block; width: 7px; height: 7px; border-radius: 50%; background: var(--dot);
+  }
+  swiper > .preview-dots button[aria-current="true"]::before { background: var(--dot-active); }
   text { display: inline; }
   img { display: inline-block; width: 320px; height: 240px; }
   input, textarea, button { font: inherit; color: inherit; box-sizing: border-box; }
@@ -105,7 +126,7 @@
     </div>
   </div>
 </main>
-<footer id="preview-note"><b>本地交互预览</b>　·　可操作，支持下载 Word　·　微信分享需在小程序中体验</footer>
+<footer id="preview-note"><b>本地交互预览</b>　·　支持下载 Word 和 Excel　·　微信分享需在小程序中体验</footer>
 <script>/* RUNTIME */</script>
 </body>
 </html>

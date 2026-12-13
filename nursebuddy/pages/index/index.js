@@ -18,12 +18,13 @@ const moveFirst = (id, ids) => [id].concat(ids.filter((other) => other !== id));
 const scroll = (scrollTop = 0) => wx.pageScrollTo({ scrollTop, duration: 0 });
 const newSearch = () => ({ papers: [], paperErrors: [], paperBusy: false, paperSent: false, openPaper: -1 });
 const snippet = (text, size) => text.length > size ? text.slice(0, size) + '…' : text;
-Page({
-  data: Object.assign(newSearch(), {
+const bench = require('../../lib/workbench');
+Page(Object.assign({}, bench.methods, {
+  data: Object.assign(newSearch(), bench.data, {
     count: lib.all.length,
     tabs: [
-      { name: '首页', icon: 'home' }, { name: '分类', icon: 'grid' },
-      { name: '收藏', icon: 'star' }, { name: '我的', icon: 'user' },
+      { id:0, name:'首页', icon:'navhome' }, { id:4, name:'量表库', icon:'navscale' },
+      { id:5, name:'理论库', icon:'navtheory' }, { id:3, name:'我的', icon:'navuser' },
     ],
     tab: 0, view: 'main', q: '', section: '全部',
     groups: lib.groups,
@@ -46,6 +47,7 @@ Page({
     quiz: null, scores: {}, completed: 0, reveal: false,
   }),
   onLoad(options = {}) {
+    this.trail = [];
     this.offset = 0;
     this.searchNumber = 0;
     const saved = read('pico-v2');
@@ -64,6 +66,8 @@ Page({
     });
     this.refresh();
     if (lib.lookup(options.id)) this.open(options.id);
+    else if (options.tool === 'survey') this.startSurvey();
+    else if (options.tool === 'calc') this.beginCalc(Number(options.index) || 0);
     else if (options.tool === 'pico') this.showTool();
     else if (options.tool === 'terms') this.showTerms();
     else if (options.tool === 'literature') this.showLiterature();
@@ -75,6 +79,8 @@ Page({
     const { current, view } = this.data;
     const path = '/pages/index/index';
     if (view === 'literature') return { title: '联网查文献 · nursebuddy', path: path + '?tool=literature' };
+    if (view === 'survey') return {title:'护理问卷设计 · nursebuddy',path:path+'?tool=survey'};
+    if (view === 'calc') return {title:this.data.calc.name+' · nursebuddy',path:path+'?tool=calc&index='+this.data.calcIndex};
     if (current) return { title: current.title + ' · nursebuddy', path: path + '?id=' + current.id };
     if (view === 'terms' || view === 'pico') return {
       title: view === 'terms' ? '护理科研术语速查' : 'PICO 研究问题生成器', path: path + '?tool=' + view,
@@ -85,12 +91,13 @@ Page({
     const { q, tab, likes, section, history } = this.data;
     const ids = tab === 2 ? likes : tab === 3 ? this.data[history] : null;
     this.setData({
-      items: lib.items(ids, section, q, likes),
+      items: lib.items(ids, tab === 0 ? null : section, q, likes),
       featured: lib.items(featuredIds, '全部', '', likes),
     });
   },
   switchTab(tab, section = '全部') {
-    this.setData({ tab, section, view: 'main', current: null, quiz: null, q: '', history: 'viewed' });
+    this.trail = [];
+    this.setData({ libraryQuery:'', libraryHits:[], tab, section, view: 'main', current: null, quiz: null, q: '', history: 'viewed' });
     this.refresh();
     scroll();
   },
@@ -135,6 +142,11 @@ Page({
     const x = lib.lookup(id);
     if (!x) return;
     const viewed = moveFirst(id, this.data.viewed);
+    if (x.type) {
+      store('viewed-v2', viewed);
+      this.setData({ viewed });
+      return this.openClinical(x);
+    }
     this.from = this.data.view;
     this.previousOffset = this.offset;
     this.setData({
@@ -145,6 +157,7 @@ Page({
     scroll();
   },
   close() {
+    if (this.trail.length) return this.previousView();
     const fromDetail = this.data.view === 'detail';
     if (this.data.view === 'literature') this.resetPapers('', 0);
     this.setData({ current: null, quiz: null, view: fromDetail ? (this.from || 'main') : 'main' });
@@ -168,6 +181,7 @@ Page({
   download() {
     const x = this.data.current;
     if (!x || this.data.downloading) return;
+    if (x.type) return this.exportClinical();
     this.setData({ downloading: true });
     const fail = () => {
       this.setData({ downloading: false });
@@ -225,7 +239,7 @@ Page({
     // An older request can finish after a new query or after the view closes.
     this.searchNumber++;
     this.paperRows = [];
-    this.setData(Object.assign(newSearch(), { paperQuery, paperField }));
+    this.setData(Object.assign(newSearch(), { paperQuery, paperField, sourcePreview:null }));
   },
   choosePaperField(e) {
     const field = Number(e.currentTarget.dataset.index);
@@ -363,4 +377,4 @@ Page({
   readAnswers() {
     this.setData({ quiz: null, reveal: true });
   },
-});
+}));

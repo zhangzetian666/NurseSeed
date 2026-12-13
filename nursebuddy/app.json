@@ -1,10 +1,10 @@
 {
   "pages": ["pages/index/index"],
   "window": {
-    "navigationBarBackgroundColor": "#f6f9f9",
+    "navigationBarBackgroundColor": "#eaf4ff",
     "navigationBarTextStyle": "black",
     "navigationBarTitleText": "nursebuddy",
-    "backgroundColor": "#f6f9f9"
+    "backgroundColor": "#f2f7ff"
   },
   "style": "v2",
   "lazyCodeLoading": "requiredComponents",

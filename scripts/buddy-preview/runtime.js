@@ -20,7 +20,7 @@ header.style.color = settings.navigationBarTextStyle;
 pageTitle.textContent = settings.navigationBarTitleText;
 
 const memory = new Map();
-const words = new Map();
+const localFiles = new Map();
 let timer;
 function toast(title, delay = 1800) {
   clearTimeout(timer);
@@ -55,7 +55,7 @@ document.addEventListener('keydown', (e) => {
 });
 document.getElementById('preview-more').onclick = () => modal({
   title: '本地交互预览',
-  content: '本地资料可离线浏览，Word 文件由浏览器下载。联网查文献需连接 Crossref 或 Europe PMC。收藏和记录保存在当前浏览器中。微信转发需在小程序中体验。',
+  content: '本地资料可离线浏览，Word 和 Excel 文件由浏览器下载。联网查文献需连接 Crossref 或 Europe PMC。收藏和记录保存在当前浏览器中。微信转发需在小程序中体验。',
   showCancel: false,
 });
 document.getElementById('preview-home').onclick = () => modal({
@@ -135,7 +135,7 @@ const wx = {
       writeFile({ filePath, encoding, data, success, fail, complete }) {
         try {
           if (encoding !== 'base64') throw Error('Unsupported encoding');
-          words.set(filePath, Uint8Array.from(atob(data), (c) => c.charCodeAt(0)));
+          localFiles.set(filePath, Uint8Array.from(atob(data), (c) => c.charCodeAt(0)));
         } catch (e) { fail?.(e); complete?.(); return; }
         success?.();
         complete?.();
@@ -143,15 +143,16 @@ const wx = {
     };
   },
   openDocument({ filePath, success, fail, complete }) {
-    if (!words.has(filePath)) { fail?.(); complete?.(); return; }
+    if (!localFiles.has(filePath)) { fail?.(); complete?.(); return; }
+    const excel = /\.xlsx$/i.test(filePath);
+    const type = 'application/vnd.openxmlformats-officedocument.' +
+      (excel ? 'spreadsheetml.sheet' : 'wordprocessingml.document');
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([words.get(filePath)], {
-      type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    }));
+    a.href = URL.createObjectURL(new Blob([localFiles.get(filePath)], { type }));
     a.download = filePath.split('/').pop();
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 30000);
-    toast('已发起 Word 下载');
+    toast(excel ? '已发起 Excel 下载' : '已发起 Word 下载');
     success?.();
     complete?.();
   },
@@ -165,6 +166,100 @@ function dataset(el) {
   }
   return { id: el.id, dataset: data };
 }
+
+// Keep the selected slide, its keyed WXML children and indicator buttons across setData.
+function setupSwiper(el) {
+  const dots = document.createElement('span');
+  dots.className = 'preview-dots';
+  el.append(dots);
+  let slides = [], current = 0, controlled, tick, drag, skipTap = false;
+  const enabled = (key) => !!el.$attrs[key] && el.$attrs[key] !== 'false';
+  const schedule = () => {
+    clearTimeout(tick);
+    if (slides.length < 2 || !enabled('autoplay') || drag) return;
+    tick = setTimeout(() => {
+      if (!el.isConnected) return;
+      if (document.hidden || !mask.hidden || !el.clientWidth || el.matches(':focus-within')) schedule();
+      else select(current + 1, 'autoplay');
+    }, Number(el.$attrs.interval) || 5000);
+  };
+  function select(next, source = '') {
+    const n = slides.length;
+    if (!n) return;
+    const start = current;
+    current = enabled('circular') ? ((next % n) + n) % n : Math.min(n - 1, Math.max(0, next));
+    slides.forEach((slide, i) => {
+      const active = i === current;
+      slide.inert = !active;
+      slide.setAttribute('aria-hidden', String(!active));
+      slide.toggleAttribute('data-preview-active', active);
+      dots.children[i]?.setAttribute('aria-current', String(active));
+    });
+    if (start !== current && source) {
+      const delta = next > start ? 100 : -100;
+      const duration = Number(el.$attrs.duration ?? 350);
+      if (duration > 0 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        slides.forEach((slide) => slide.$transition?.cancel());
+        const frame = (x) => ({ visibility: 'visible', transform: 'translateX(' + x + '%)' });
+        const options = { duration, easing: 'ease-in-out' };
+        slides[start].$transition = slides[start].animate([frame(0), frame(-delta)], options);
+        slides[current].$transition = slides[current].animate([frame(delta), frame(0)], options);
+      }
+      el.dispatchEvent(new CustomEvent('change', { detail: { current, source } }));
+    }
+    schedule();
+  }
+  el.$refreshSwiper = () => {
+    slides = Array.from(el.children).filter((node) => node.localName === 'swiper-item');
+    dots.hidden = !enabled('indicator-dots') || slides.length < 2;
+    dots.style.setProperty('--dot', el.$attrs['indicator-color'] || 'rgba(0,0,0,.3)');
+    dots.style.setProperty('--dot-active', el.$attrs['indicator-active-color'] || '#000');
+    if (dots.childElementCount !== slides.length) {
+      dots.replaceChildren();
+      slides.forEach((_, i) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.setAttribute('aria-label', '查看第 ' + (i + 1) + ' 张');
+        button.addEventListener('click', (event) => {
+          event.stopPropagation();
+          select(i, 'touch');
+          if (event.detail) button.blur();
+        });
+        dots.append(button);
+      });
+    }
+    const requested = Math.max(0, Math.floor(Number(el.$attrs.current) || 0));
+    select(requested === controlled ? current : requested);
+    controlled = requested;
+  };
+  el.addEventListener('keydown', (event) => {
+    if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+    event.preventDefault();
+    select(current + (event.key === 'ArrowLeft' ? -1 : 1), 'touch');
+    dots.children[current]?.focus({ preventScroll: true });
+  });
+  el.addEventListener('dragstart', (event) => event.preventDefault());
+  el.addEventListener('pointerdown', (event) => {
+    if (!event.isPrimary || event.button !== 0) return;
+    skipTap = false;
+    clearTimeout(tick);
+    drag = { x: event.clientX, y: event.clientY };
+    event.target.setPointerCapture(event.pointerId);
+  });
+  el.addEventListener('pointerup', (event) => {
+    if (!event.isPrimary || !drag) return;
+    const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+    drag = null;
+    skipTap = Math.abs(dx) > Math.max(26, Math.abs(dy));
+    if (skipTap) select(current + (dx < 0 ? 1 : -1), 'touch');
+    else schedule();
+  });
+  el.addEventListener('pointercancel', () => { drag = null; schedule(); });
+  el.addEventListener('click', (event) => {
+    if (event.detail && skipTap) { event.stopPropagation(); event.preventDefault(); }
+    skipTap = false;
+  }, true);
+}
 function connect(el, attrs) {
   for (const name of Object.keys(attrs)) {
     const event = /^(bind|catch):?(tap|input|confirm|focus|blur|change|scroll)$/.exec(name);
@@ -176,7 +271,8 @@ function connect(el, attrs) {
       if (event[1] === 'catch') e.stopPropagation();
       const method = el.$attrs[name];
       if (!method) return;
-      const detail = { value: el.value, cursor: el.selectionStart, scrollTop: el.scrollTop };
+      const detail = type === 'change' && el.localName === 'swiper' ? e.detail
+        : { value: el.value, cursor: el.selectionStart, scrollTop: el.scrollTop };
       page[method]({ type, detail, currentTarget: dataset(el), target: dataset(e.target) });
     });
   }
@@ -204,6 +300,11 @@ function connect(el, attrs) {
       }
     }, { passive: false });
   }
+  if (el.localName === 'swiper') setupSwiper(el);
+  if (el.localName === 'input' || el.localName === 'textarea') {
+    el.addEventListener('compositionstart', () => { el.$composing = true; });
+    el.addEventListener('compositionend', () => { el.$composing = false; });
+  }
 }
 
 function update(el, attrs) {
@@ -214,7 +315,7 @@ function update(el, attrs) {
     const value = String(v ?? '');
     const enabled = !!v && value !== 'false';
     if (k === 'value') {
-      if (el.value !== value) el.value = value;
+      if (!el.$composing && el.value !== value) el.value = value;
     } else if (k === 'src') {
       const id = value.replace(/^(?:\.\.\/)+/, '/');
       const uri = images[id] || images['/' + id];
@@ -237,6 +338,7 @@ function update(el, attrs) {
 }
 function patch(parent, nodes) {
   const old = new Map(Array.from(parent.childNodes, (el) => [el.$key, el]));
+  old.delete(undefined); // The swiper indicator controls are managed outside WXML.
   for (const node of nodes) {
     if (!old.has(node.key)) continue;
     node.existing = old.get(node.key);
@@ -256,6 +358,7 @@ function patch(parent, nodes) {
       }
       update(el, node.attrs);
       patch(el, node.children);
+      el.$refreshSwiper?.();
     }
     el.$key = node.key;
     if (el !== parent.childNodes[i]) parent.insertBefore(el, parent.childNodes[i] || null);

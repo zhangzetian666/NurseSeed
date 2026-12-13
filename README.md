@@ -1,6 +1,6 @@
 # 护研智核 · NurseSeed 多端工作台及授权服务 1.6
 
-面向护理科研与教学的浏览器、Windows x64 和 Android 工作台，配套手机号授权管理后台。另附独立的微信小程序 [nursebuddy](nursebuddy/) 和 [52 份 Word 资料](nursebuddy/resources/README.md)。微信小程序需自行绑定 AppID 并发布。
+面向护理科研与教学的浏览器、Windows x64 和 Android 工作台，配套手机号授权管理后台。另附独立的微信小程序 [nursebuddy 2.1](nursebuddy/) 和 [52 份 Word 资料](nursebuddy/resources/README.md)。微信小程序需自行绑定 AppID 并发布。
 
 ## 网页版
 
@@ -54,6 +54,12 @@
 
 论文和综述会引用项目中手动纳入的记录，提供可用的来源链接。12 类成果工具可以根据项目资料生成文稿、查看独立教学范文和撤回更新。已有手写内容会保留。缺少数据时需要作者补充实测结果、核对原文和伦理信息。
 
+### 微信小程序 nursebuddy 2.1
+
+独立小程序保留 52 份 Word 资料和文献检索，新增 24 个研究概念、10 个护理理论、8 份量表导读、10 份临床记录单和 6 本期刊的投稿指引。可在手机上设计问卷、估算样本量、计算描述统计，按工具提供的格式导出 Word 文档或 Excel 表格。量表导读附有来源和版本说明，正式使用前请核对原表及授权。
+
+在仓库根目录运行 `node scripts/package-buddy.cjs`，即可在 `交付/` 生成 `nursebuddy-微信小程序-2.1.zip` 和 `SHA256SUMS-nursebuddy-2.1.txt`。解压后用微信开发者工具导入含 `project.config.json` 的目录。绑定 AppID、配置文献检索域名及验证方法见[小程序说明](nursebuddy/README.md)。
+
 ### 文献覆盖范围
 
 中文自动检索使用 OpenAlex 和 Crossref，英文使用 PubMed、Europe PMC 和 Crossref，DOI 自动查询四个索引。每库最多取 15 条，按 DOI、PMID 或规范化题名和年份合并。不同索引可能超时或限流，可换来源重试。适合快速发现题录，正式综述要另行核对检索策略、召回数量和原文。
@@ -95,6 +101,8 @@ node tests/check.cjs
 node tests/chat.cjs
 node tests/drafts.cjs
 node tests/android-mini.cjs
+node tests/calculations.cjs
+node tests/buddy-office.cjs
 node tests/buddy-literature.cjs
 node tests/buddy-package.cjs
 node tests/buddy-preview.cjs
