@@ -2,3 +2,7 @@
 *.ico binary
 *.ps1 text eol=crlf
 src/vendor/** linguist-vendored
+
+*.docx binary
+*.png binary
+nursebuddy/lib/*.js linguist-generated

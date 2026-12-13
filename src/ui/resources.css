@@ -1,0 +1,576 @@
+.hubMenu {
+  display: flex;
+  height: 100%;
+  gap: clamp(12px, 2vw, 32px);
+}
+.hubMenu button {
+  padding: 0 4px;
+  color: #627586;
+  font-size: 15px;
+  height: 100%;
+  border-top: 3px solid transparent;
+  border-bottom: 3px solid transparent;
+}
+.hubMenu button.chosen,
+.hubMenu button:hover {
+  color: #097d70;
+  border-bottom-color: #0b9984;
+  font-weight: 600;
+}
+#bar:has(.hubMenu) > .grow {
+  height: 100%;
+}
+.hubHero {
+  background:
+    radial-gradient(ellipse 28% 80% at 79% 86%, #34b5ab63, transparent),
+    linear-gradient(115deg, #0f8f7e, #086f78);
+  border: 0;
+  color: white;
+  padding: 25px 34px;
+  box-shadow: 0 6px 18px #0576660e;
+}
+.hubHero:after,
+.hubHero:before {
+  content: '';
+  position: absolute;
+  width: 48%;
+  aspect-ratio: 1;
+  right: -4%;
+  top: -49%;
+  border-radius: 50%;
+  border: 1px solid #ffffff16;
+  box-shadow:
+    0 0 0 30px #ffffff05,
+    0 0 0 75px #ffffff05;
+  z-index: -2;
+}
+.hubHero:before {
+  width: 34%;
+  top: 1%;
+  right: 3%;
+}
+.hubHero .eyebrow {
+  color: #c0f7eb;
+  display: flex;
+  align-items: center;
+}
+.hubHero h1 {
+  color: white;
+  font-size: clamp(25px, 2.25vw, 33px);
+  margin: 6px 0;
+}
+.hubHero p {
+  color: #e3fff9;
+  margin: 5px 0 18px;
+}
+.hubHero .primary {
+  color: #08796b;
+  background: white;
+}
+.hubHero .primary:hover {
+  background: #effff9;
+}
+.hubHero .btn {
+  color: white;
+  background: #ffffff16;
+  border-color: #ffffff70;
+}
+.hubHero .btn:hover {
+  background: #ffffff30;
+}
+.hubHero .btn,
+.hubHero .primary {
+  padding: 9px 16px;
+}
+.hubHero img {
+  width: 40%;
+  right: 5%;
+}
+.resourceCards,
+.deckGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.resource,
+.deckTile {
+  position: relative;
+  overflow: hidden;
+  padding: 0;
+  transition: 0.2s;
+}
+.resource:hover,
+.deckTile:hover {
+  box-shadow: 0 5px 19px #0d405411;
+  border-color: #94cbc5;
+  transform: translateY(-2px);
+}
+.resourceOpen {
+  width: 100%;
+  height: 100%;
+  gap: 15px;
+  padding: 20px;
+  justify-content: flex-start;
+  text-align: left;
+  white-space: normal;
+}
+.resourceOpen:focus-visible,
+.deckOpen:focus-visible {
+  outline-offset: -3px;
+}
+.qrThumb {
+  display: grid;
+  place-items: center;
+  width: clamp(73px, 6.4vw, 103px);
+  aspect-ratio: 1;
+  flex: none;
+  background: #fff;
+  border: 1px solid #e4ebef;
+  border-radius: 11px;
+  overflow: hidden;
+}
+.qrThumb img {
+  width: 100%;
+  display: block;
+}
+.qrThumb .lucide {
+  width: 46px;
+  height: 46px;
+  color: #0d8b7c;
+}
+.resourceOpen h3 {
+  padding-right: 17px;
+  margin-bottom: 4px;
+}
+.resourceOpen small {
+  display: block;
+  line-height: 1.5;
+  margin: 4px 0 13px;
+}
+.resourceOpen .tag {
+  font-size: 11px;
+  border-radius: 16px;
+  padding: 2px 8px;
+}
+.resource .toDetail {
+  position: absolute;
+  right: 16px;
+  bottom: 20px;
+  display: flex;
+  align-items: center;
+  font-size: 12px;
+  color: #077a6c;
+}
+.toDetail svg.lucide {
+  width: 13px;
+}
+.saveStar {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  background: #fff;
+  border-radius: 50%;
+  color: #7c92a0;
+}
+.saved svg {
+  color: #e39b29;
+  fill: #ffd375;
+}
+.externalNote {
+  color: #7d632b;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  line-height: 1.6;
+  background: #fff8e8;
+  border: 1px solid #f5eace;
+  padding: 9px 14px;
+  border-radius: 9px;
+  margin-top: 13px;
+  font-size: 12px;
+}
+.externalNote .lucide {
+  width: 16px;
+}
+.qrDetail {
+  text-align: center;
+}
+.qrDetail img {
+  display: block;
+  width: min(270px, 50vh);
+  margin: 0 auto 14px;
+}
+.qrDetail strong {
+  color: #496278;
+}
+.deckOpen {
+  display: block;
+  white-space: normal;
+  width: 100%;
+  text-align: left;
+}
+.deckCover {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: start;
+  background: var(--deep);
+  position: relative;
+  isolation: isolate;
+  aspect-ratio: 2.12;
+  overflow: hidden;
+  padding: 8%;
+  color: white;
+  gap: 7px;
+}
+.deckCover:before {
+  content: '';
+  position: absolute;
+  width: 76%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  right: -32%;
+  top: 9%;
+  background: var(--accent);
+  opacity: 0.32;
+  z-index: -1;
+  box-shadow:
+    0 0 0 16px #ffffff0b,
+    0 0 0 44px #ffffff08;
+}
+.deckCover > svg.lucide {
+  width: 18%;
+  height: auto;
+  position: absolute;
+  right: 9%;
+  top: 34%;
+  stroke-width: 1.3;
+  opacity: 0.84;
+}
+.deckCover b {
+  font-size: clamp(16px, 1.38vw, 23px);
+  letter-spacing: 1px;
+}
+.deckCover small {
+  color: #ffffffbd;
+  letter-spacing: 1.2px;
+  font-size: 10px;
+}
+.deckCover i {
+  width: 25px;
+  height: 3px;
+  background: #ffffff99;
+  margin-top: 4px;
+}
+.deckInfo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 15px;
+  gap: 10px;
+}
+.deckInfo small {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.deckInfo > .lucide {
+  color: var(--t);
+}
+.deckGrid {
+  grid-template-columns: repeat(auto-fill, minmax(min(270px, 100%), 1fr));
+}
+.outlineRow {
+  border-left: 2px solid #87cfbf;
+  padding-left: 13px;
+  margin: 8px 0;
+}
+.outlineRow small {
+  display: block;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.outlineRow strong {
+  overflow-wrap: anywhere;
+}
+.deckSearch {
+  max-width: 350px;
+}
+.deckFilter {
+  margin-bottom: 16px;
+}
+.deckFilter .chip {
+  border-radius: 20px;
+}
+.deckFilter .chip:not(.active) {
+  background: white;
+}
+@media (max-width: 1300px) {
+  .resourceOpen {
+    gap: 10px;
+    padding: 15px;
+  }
+  .resourceCards {
+    gap: 12px;
+  }
+  .resource .toDetail {
+    bottom: 16px;
+    right: 12px;
+  }
+  .resourceOpen small {
+    font-size: 11px;
+  }
+  .resourceOpen h3 {
+    font-size: 15px;
+  }
+  .qrThumb {
+    width: 74px;
+  }
+}
+@media (max-width: 1160px) {
+  .resource .toDetail {
+    display: none;
+  }
+  .qrThumb {
+    width: 64px;
+  }
+  .resourceOpen {
+    padding: 14px 11px;
+  }
+  .resourceOpen small {
+    margin-bottom: 6px;
+  }
+  .resource .saveStar {
+    right: 3px;
+    top: 4px;
+  }
+  .resourceOpen h3 {
+    font-size: 14px;
+  }
+  .hubHero img {
+    right: 2%;
+  }
+  .hubHero {
+    padding: 20px 26px;
+  }
+  .hubMenu button {
+    font-size: 14px;
+  }
+  .hubMenu {
+    gap: 12px;
+  }
+}
+@media (max-width: 970px) {
+  .resourceCards {
+    gap: 10px;
+  }
+  .resourceOpen {
+    flex-direction: column;
+    text-align: center;
+    gap: 6px;
+  }
+  .resourceOpen h3 {
+    padding: 0;
+  }
+  .resourceOpen small {
+    margin: 0 0 6px;
+    line-height: 1.4;
+  }
+  .hubMenu {
+    gap: 10px;
+  }
+  .hubMenu button {
+    padding: 0;
+  }
+  .hubMenu .lucide {
+    display: none;
+  }
+  .hubHero img {
+    right: 0;
+    width: 35%;
+  }
+  .deckSearch {
+    max-width: 100%;
+  }
+}
+@media (max-height: 750px) {
+  .hubHero {
+    padding: 18px 24px;
+  }
+  .hubHero h1 {
+    font-size: 25px;
+    margin: 3px 0;
+  }
+  .hubHero p {
+    margin: 3px 0 12px;
+  }
+  .hubHero .primary,
+  .hubHero .btn {
+    padding: 7px 14px;
+  }
+  .resourceOpen {
+    padding-top: 14px;
+    padding-bottom: 14px;
+  }
+  .resource .toDetail {
+    bottom: 15px;
+  }
+  .externalNote {
+    margin-top: 10px;
+    padding: 7px 12px;
+  }
+}
+.price {
+  color: #b35623;
+  white-space: nowrap;
+  font-size: 16px;
+}
+.qrThumb .galleryIcon {
+  background: linear-gradient(140deg, #edf6ff, #e2e8ff);
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+}
+.galleryIcon svg.lucide {
+  color: #526fc1;
+  width: 54%;
+  height: 54%;
+}
+.deckSearch {
+  max-width: min(320px, 100%);
+}
+.resourceOpen h3 {
+  letter-spacing: -0.2px;
+}
+.resource .toDetail {
+  font-size: 11px;
+}
+.deckArt {
+  width: 22%;
+  height: auto;
+  position: absolute;
+  right: 7%;
+  top: 31%;
+}
+.deckCover b {
+  max-width: 75%;
+  line-height: 1.4;
+}
+.scene {
+  container-type: inline-size;
+  position: relative;
+  aspect-ratio: 16/9;
+  width: 100%;
+  overflow: hidden;
+  background: white;
+  isolation: isolate;
+  display: block;
+}
+.scene > span {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.32;
+  font-family: 'Microsoft YaHei', sans-serif;
+  overflow: hidden;
+}
+.deckTile .scene {
+  pointer-events: none;
+}
+.deckTile .saveStar {
+  box-shadow: 0 3px 12px #1035461a;
+}
+.deckTile .saveStar svg {
+  width: 16px;
+  height: 16px;
+}
+.deckInfo {
+  padding: 11px 14px;
+}
+.deckInfo strong:first-child {
+  font-size: 14px;
+}
+.deckGrid {
+  grid-template-columns: repeat(auto-fill, minmax(min(265px, 100%), 1fr));
+}
+#modal:has(#slideBrowser) {
+  width: min(1140px, 95vw);
+  padding: 20px 23px;
+}
+.deckBrowserLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 2.5fr) minmax(203px, 1fr);
+  align-items: start;
+  gap: 22px;
+}
+.deckBrowserLayout .stack {
+  gap: 12px;
+}
+.previewControls {
+  padding: 12px 0;
+  font-size: 13px;
+}
+.film {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+}
+.film button {
+  border-radius: 6px;
+  overflow: hidden;
+  border: 2px solid #e6ecee;
+}
+.film button.active {
+  border-color: #009984;
+}
+#liveDeck,
+#bigSlide {
+  box-shadow: 0 3px 19px #113a5114;
+  border: 1px solid #e4eaed;
+  overflow: hidden;
+  border-radius: 8px;
+}
+.deckBrowserLayout .field select {
+  max-width: 100%;
+}
+.deckBrowserLayout .primary {
+  width: 100%;
+}
+.deckBrowserLayout > div {
+  min-width: 0;
+}
+.deckBrowserLayout #slideBrowser {
+  align-self: center;
+}
+.deckTile:hover .scene {
+  filter: brightness(1.02);
+}
+@media (max-width: 850px) {
+  .deckBrowserLayout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .film {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
+}
+@media (min-width: 851px) {
+  #modal:has(#slideBrowser) {
+    width: min(94vw, 141vh, 1140px);
+  }
+  .film {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
+}
+#modal:has(#slideBrowser) .end:empty,
+#modal:has(#slideBrowser) #modalError:empty {
+  display: none;
+}
+#modal:has(#slideBrowser) .strip {
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+}

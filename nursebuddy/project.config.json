@@ -1,0 +1,8 @@
+{
+  "description": "nursebuddy 护理科研资料与学习工具",
+  "compileType": "miniprogram",
+  "appid": "touristappid",
+  "projectname": "nursebuddy",
+  "setting": { "es6": true, "minified": true, "urlCheck": true },
+  "packOptions": { "ignore": [{ "type": "folder", "value": "resources/" }] }
+}

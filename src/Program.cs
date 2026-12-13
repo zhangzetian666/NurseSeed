@@ -18,9 +18,9 @@ internal static class Program
         var testing = args.Contains("--self-test");
         using var mutex = new Mutex(true, testing ? Guid.NewGuid().ToString() : @"Local\NurseSeed.Studio.v1", out var acquired);
         if (!acquired) { MessageBox.Show("护研智核已经打开，请切换至现有窗口。", "护研智核"); return 1; }
-        var root = testing ? Path.Combine(Path.GetTempPath(),"NurseSeed-QA-" + Guid.NewGuid().ToString("N")) : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"NurseSeed");
+        var root = testing ? Path.Combine(Path.GetTempPath(), "NurseSeed-QA-" + Guid.NewGuid().ToString("N")) : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NurseSeed");
         Directory.CreateDirectory(root);
-        using var window = new Studio(root,testing);
+        using var window = new Studio(root, testing);
         Application.Run(window);
         return window.Result;
     }
@@ -28,117 +28,130 @@ internal static class Program
 internal sealed partial class Studio : Form
 {
     const string Origin = "https://app.nurseseed.invalid/";
-    readonly WebView2 browser = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(246,249,250) };
+    readonly WebView2 browser = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(246, 249, 250) };
     readonly string root;
     readonly bool test;
     public int Result = 0;
     CoreWebView2 Web => browser.CoreWebView2;
-    readonly System.Windows.Forms.Timer deadline = new() {Interval = 120000};
+    readonly System.Windows.Forms.Timer deadline = new() { Interval = 120000 };
     public Studio(string path, bool testing)
     {
         root = path; test = testing;
-        Text = "护研智核  ·  NurseSeed";
+        Text = "护研智核 1.1  ·  NurseSeed";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Dpi;
         ClientSize = new Size(1376, 858);
         MinimumSize = new Size(920, 650);
-        if(test) { Result=2; ShowInTaskbar=false; Opacity=0; deadline.Tick+=(_,_)=>Close(); deadline.Start(); }
+        if (test) { Result = 2; ShowInTaskbar = false; Opacity = 0; deadline.Tick += (_, _) => Close(); deadline.Start(); }
         Controls.Add(browser);
-        Shown += async (_,_) => {
+        Shown += async (_, _) =>
+        {
             try { await StartAsync(); }
-            catch (Exception e) {
-                if(test) Log(e.ToString());
+            catch (Exception e)
+            {
+                if (test) Log(e.ToString());
                 else MessageBox.Show("请检查 Microsoft Edge WebView2 运行时是否已安装，且当前用户有本地写入权限。\n" + e.Message, Text);
-                Result=1; Close();
+                Result = 1; Close();
             }
         };
-        FormClosing += (_,_)=>deadline.Stop();
+        FormClosing += (_, _) => deadline.Stop();
     }
-    void Log(string s) => File.AppendAllText(Path.Combine(root,"qa.log"),s+"\n");
+    void Log(string s) => File.AppendAllText(Path.Combine(root, "qa.log"), s + "\n");
     async Task StartAsync()
     {
-        var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(root,"WebView"));
+        var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(root, "WebView"));
         await browser.EnsureCoreWebView2Async(env);
         Web.Settings.AreDevToolsEnabled = false;
         Web.Settings.AreDefaultContextMenusEnabled = false;
         Web.Settings.AreBrowserAcceleratorKeysEnabled = false;
-        Web.Settings.IsPasswordAutosaveEnabled=false;
-        Web.Settings.IsGeneralAutofillEnabled=false;
-        Web.Settings.IsStatusBarEnabled=false;
-        Web.NewWindowRequested += (_,e)=> e.Handled=true;
-        Web.NavigationStarting += (_,e)=>e.Cancel=!e.Uri.StartsWith(Origin,StringComparison.Ordinal);
-        Web.PermissionRequested += (_,e)=>e.State=CoreWebView2PermissionState.Deny;
-        Web.AddWebResourceRequestedFilter("*",CoreWebView2WebResourceContext.All);
-        Web.WebResourceRequested += (_,e)=>{
+        Web.Settings.IsPasswordAutosaveEnabled = false;
+        Web.Settings.IsGeneralAutofillEnabled = false;
+        Web.Settings.IsStatusBarEnabled = false;
+        Web.NewWindowRequested += (_, e) => e.Handled = true;
+        Web.NavigationStarting += (_, e) => e.Cancel = !e.Uri.StartsWith(Origin, StringComparison.Ordinal);
+        Web.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
+        Web.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
+        Web.WebResourceRequested += (_, e) =>
+        {
             var u = new Uri(e.Request.Uri);
             var name = u.AbsolutePath.TrimStart('/');
-            if(name=="")name="index.html";
-            Stream? data = e.Request.Uri.StartsWith(Origin,StringComparison.Ordinal) && Regex.IsMatch(name,@"^[a-zA-Z0-9_.-]+$") ? Assembly.GetExecutingAssembly().GetManifestResourceStream(name) : null;
-            var mime = Path.GetExtension(name) switch {".css"=>"text/css", ".js"=>"text/javascript", ".svg"=>"image/svg+xml", ".html"=>"text/html", _=>"text/plain"};
-            e.Response=env.CreateWebResourceResponse(data,data==null?404:200,data==null?"Missing":"OK",$"Content-Type: {mime}; charset=utf-8\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff");
+            if (name == "") name = "index.html";
+            Stream? data = e.Request.Uri.StartsWith(Origin, StringComparison.Ordinal) && Regex.IsMatch(name, @"^[a-zA-Z0-9_.-]+$") ? Assembly.GetExecutingAssembly().GetManifestResourceStream(name) : null;
+            var mime = Path.GetExtension(name) switch { ".png" => "image/png", ".css" => "text/css", ".js" => "text/javascript", ".svg" => "image/svg+xml", ".html" => "text/html", _ => "text/plain" };
+            e.Response = env.CreateWebResourceResponse(data, data == null ? 404 : 200, data == null ? "Missing" : "OK", $"Content-Type: {mime}; charset=utf-8\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff");
         };
         Web.WebMessageReceived += OnMessage;
-        Web.Navigate(Origin+(test?(Environment.GetCommandLineArgs().Contains("--network-test")?"?qa=1&net":"?qa=1"):""));
+        Web.Navigate(Origin + (test ? (Environment.GetCommandLineArgs().Contains("--network-test") ? "?qa=1&net" : "?qa=1") : ""));
     }
     string ReadSecret(string name)
     {
-        var file=Path.Combine(root,name+".dpapi");
-        if(!File.Exists(file))return "";
-        return Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(file),null,DataProtectionScope.CurrentUser));
+        var file = Path.Combine(root, name + ".dpapi");
+        if (!File.Exists(file)) return "";
+        return Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(file), null, DataProtectionScope.CurrentUser));
     }
-    void WriteSecret(string name,string text)
+    void WriteSecret(string name, string text)
     {
-        var file=Path.Combine(root,name+".dpapi");
-        var data=ProtectedData.Protect(Encoding.UTF8.GetBytes(text),null,DataProtectionScope.CurrentUser);
-        File.WriteAllBytes(file+".tmp",data);
-        if(File.Exists(file)) File.Replace(file+".tmp",file,null); else File.Move(file+".tmp",file);
+        var file = Path.Combine(root, name + ".dpapi");
+        var data = ProtectedData.Protect(Encoding.UTF8.GetBytes(text), null, DataProtectionScope.CurrentUser);
+        File.WriteAllBytes(file + ".tmp", data);
+        if (File.Exists(file)) File.Replace(file + ".tmp", file, null); else File.Move(file + ".tmp", file);
     }
     async void OnMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs args)
     {
-        if(!args.Source.StartsWith(Origin,StringComparison.Ordinal))return;
-        int id=0;
-        try {
-            using var doc=JsonDocument.Parse(args.WebMessageAsJson);
-            var msg=doc.RootElement;
-            id=msg.GetProperty("id").GetInt32();
-            string Arg(string key)=>msg.TryGetProperty(key,out var item) ? item.GetString()??"" : "";
-            object? value=true;
-            switch(Arg("op")) {
-                case "init": value=new { state=ReadSecret("workspace"), hasKey=ReadSecret("model-key").Length>0, test }; break;
-                case "save": WriteSecret("workspace",Arg("state")); break;
-                case "credentials": WriteSecret("model-key",Arg("key")); break;
-                case "ask": value=await Sources.Ask(Arg("url"),Arg("model"),ReadSecret("model-key"),Arg("text")); break;
-                case "search": value=await Sources.Search(Arg("source"),Arg("query")); break;
-                case "verify": value=await Sources.Verify(Arg("doi"),Arg("pmid")); break;
-                case "sheet": value=OpenSheet(); break;
-                case "export": value=Export(Arg("name"),Arg("data")); break;
-                case "pdf": {
-                    string? dest=ChooseFile(Arg("name"));
-                    if(dest==null){value=false;break;}
-                    var settings=Web.Environment.CreatePrintSettings();settings.ShouldPrintBackgrounds=true;
-                    value=await Web.PrintToPdfAsync(dest,settings); break;
-                }
-                case "open": {
-                    var link=new Uri(Arg("url"));
-                    string[] hosts=["europepmc.org","pubmed.ncbi.nlm.nih.gov","doi.org","pmc.ncbi.nlm.nih.gov","www.ncbi.nlm.nih.gov","meshb.nlm.nih.gov"];
-                    if(link.Scheme!="https" || !hosts.Contains(link.Host))throw new Exception("仅可打开受支持的文献来源。");
-                    if(!test)Process.Start(new ProcessStartInfo(link.AbsoluteUri){ UseShellExecute=true });break;
-                }
+        if (!args.Source.StartsWith(Origin, StringComparison.Ordinal)) return;
+        int id = 0;
+        try
+        {
+            using var doc = JsonDocument.Parse(args.WebMessageAsJson);
+            var msg = doc.RootElement;
+            id = msg.GetProperty("id").GetInt32();
+            string Arg(string key) => msg.TryGetProperty(key, out var item) ? item.GetString() ?? "" : "";
+            object? value = true;
+            switch (Arg("op"))
+            {
+                case "init": value = new { state = ReadSecret("workspace"), hasKey = ReadSecret("model-key").Length > 0, test }; break;
+                case "save": WriteSecret("workspace", Arg("state")); break;
+                case "credentials": WriteSecret("model-key", Arg("key")); break;
+                case "ask": value = await Sources.Ask(Arg("url"), Arg("model"), ReadSecret("model-key"), Arg("text")); break;
+                case "search": value = await Sources.Search(Arg("source"), Arg("query")); break;
+                case "verify": value = await Sources.Verify(Arg("doi"), Arg("pmid")); break;
+                case "mini": value = ChooseMini(); break;
+                case "copy": if (!test) Clipboard.SetText(Arg("text")); break;
+                case "bibliography": value = OpenBibliography(); break;
+                case "sheet": value = OpenSheet(); break;
+                case "export": value = Export(Arg("name"), Arg("data")); break;
+                case "pdf":
+                    {
+                        string? dest = ChooseFile(Arg("name"));
+                        if (dest == null) { value = false; break; }
+                        var settings = Web.Environment.CreatePrintSettings(); settings.ShouldPrintBackgrounds = true;
+                        value = await Web.PrintToPdfAsync(dest, settings); break;
+                    }
+                case "open":
+                    {
+                        var link = new Uri(Arg("url"));
+                        string[] hosts = ["europepmc.org", "pubmed.ncbi.nlm.nih.gov", "doi.org", "pmc.ncbi.nlm.nih.gov", "www.ncbi.nlm.nih.gov", "meshb.nlm.nih.gov", "www.cnki.net", "kns.cnki.net", "www.cqvip.com", "qikan.cqvip.com", "www.yiigle.com", "rs.yiigle.com", "www.wanfangdata.com.cn", "s.wanfangdata.com.cn", "d.wanfangdata.com.cn"];
+                        bool resource = link.AbsoluteUri is "https://yixiaoyan.com/?distId=655";
+                        if (link.Scheme != "https" || !link.IsDefaultPort || link.UserInfo != "" || (!hosts.Contains(link.Host) && !resource)) throw new Exception("仅可打开受支持的文献来源或资源主页。");
+                        if (!test) Process.Start(new ProcessStartInfo(link.AbsoluteUri) { UseShellExecute = true }); break;
+                    }
                 case "qa" when test: Log(Arg("text")); break;
-                case "snap" when test: {
-                    using var output=File.Create(Path.Combine(root,Path.GetFileName(Arg("name"))+".png"));
-                    await Web.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,output);break;
-                }
-                case "finish" when test: Log(Arg("text"));Result=Arg("text")=="PASS"?0:1;Close();return;
+                case "snap" when test:
+                    {
+                        using var output = File.Create(Path.Combine(root, Path.GetFileName(Arg("name")) + ".png"));
+                        await Web.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, output); break;
+                    }
+                case "finish" when test: Log(Arg("text")); Result = Arg("text") == "PASS" ? 0 : 1; Close(); return;
                 default: throw new Exception("未知操作");
             }
-            if(!IsDisposed)Web.PostWebMessageAsJson(JsonSerializer.Serialize(new{id,value}));
-        } catch(Exception e){
-            if(test)Log(e.ToString());
-            string error=e is TaskCanceledException?"请求超时，请检查网络连接后重试。": e.Message;
-            if(!IsDisposed)Web.PostWebMessageAsJson(JsonSerializer.Serialize(new{id,error}));
+            if (!IsDisposed) Web.PostWebMessageAsJson(JsonSerializer.Serialize(new { id, value }));
+        }
+        catch (Exception e)
+        {
+            if (test) Log(e.ToString());
+            string error = e is TaskCanceledException ? "请求超时，请检查网络连接后重试。" : e.Message;
+            if (!IsDisposed) Web.PostWebMessageAsJson(JsonSerializer.Serialize(new { id, error }));
         }
     }
 }
-

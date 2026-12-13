@@ -1,0 +1,17 @@
+<view class="body">
+ <block wx:if="{{current || tool}}">
+  <view class="back" bindtap="close">‹　返回资料库</view>
+  <view wx:if="{{tool}}" class="card"><view class="title">PICO 问题生成器</view><view class="hint">请只填写研究范围，避免输入患者信息。</view><view wx:for="{{fields}}" wx:key="*this" class="field"><text>{{item}}</text><input placeholder="点击填写" value="{{pico[index]}}" data-i="{{index}}" bindinput="fill" maxlength="120" /></view><button bindtap="generate">组合研究问题</button><view wx:if="{{result}}" class="paragraph">{{result}}<button class="muted" bindtap="copy">复制问题</button></view></view>
+  <view wx:else class="card"><view class="tag">{{current.category}}</view><view class="title">{{current.title}}</view><view class="hint">{{current.summary}}</view><view class="back" data-id="{{current.id}}" bindtap="toggle">{{liked?'★ 已收藏':'☆ 加入收藏'}}</view><view wx:for="{{current.lines}}" wx:key="*this" class="paragraph">{{item}}</view><button bindtap="download">下载并打开 Word</button><button class="muted" bindtap="copy">复制全文</button><view class="hint">文档打开后使用右上角菜单保存或转发。可重复打开，不限次数。</view></view>
+ </block>
+ <block wx:else>
+  <view class="hero" wx:if="{{tab===0}}"><view class="over">NURSEBUDDY　/　护理科研</view><view class="title">从临床问题到科研选题</view><view>{{count}} 份本机资料　·　不限下载次数</view><view class="pill" bindtap="showTool">试试 PICO 问题生成器　→</view></view>
+  <view wx:if="{{tab===3}}" class="card"><view class="title">我的资料</view><view class="hint">已收藏 {{likes.length}} 份　·　打开过 {{recent.length}} 份</view><view class="back" bindtap="showTool">PICO 问题生成器　→</view><view class="hint">收藏和打开记录仅保存在本机。内容为科研与教学参考，请复核原始依据。</view></view>
+  <input type="text" value="{{q}}" placeholder="搜索方向、工具或术语" bindinput="search" />
+  <view class="cats" wx:if="{{tab!==3}}"><view wx:for="{{sections}}" wx:key="*this" data-category="{{item}}" bindtap="category" class="chip {{section===item?'active':''}}">{{item}}</view></view>
+  <view class="sub">{{tab===3?'最近打开':tab===2?'我的收藏':'科研资料'}}　{{items.length}}</view>
+  <view wx:for="{{items}}" wx:key="id" class="card item" bindtap="select" data-id="{{item.id}}"><view class="line"><view class="tag">{{item.category}}</view><view catchtap="toggle" data-id="{{item.id}}" class="star">{{item.liked?'★':'☆'}}</view></view><view class="name">{{item.title}}</view><view class="hint">{{item.summary}}</view><view class="back">预览与下载　›</view></view>
+  <view wx:if="{{!items.length}}" class="card hint">暂无结果，试试其他分类或关键词。</view>
+  <view class="bottom"><view wx:for="{{tabs}}" wx:key="*this" bindtap="go" data-tab="{{index}}" class="{{tab===index?'selected':''}}"><text>{{index===0?'⌂':index===1?'▦':index===2?'☆':'◎'}}</text>{{item}}</view></view>
+ </block>
+</view>

@@ -1,0 +1,11 @@
+{
+  "pages": ["pages/index/index"],
+  "window": {
+    "navigationBarBackgroundColor": "#087c72",
+    "navigationBarTextStyle": "white",
+    "navigationBarTitleText": "nursebuddy",
+    "backgroundColor": "#f3f7f7"
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json"
+}

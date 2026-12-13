@@ -11,3 +11,7 @@
 *.pfx
 *.dpapi
 .DS_Store
+
+nursebuddy/project.private.config.json
+nursebuddy/miniprogram_npm/
+**/node_modules/
