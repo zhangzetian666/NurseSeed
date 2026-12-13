@@ -1,0 +1,13 @@
+/.vs/
+/*.html
+/build/
+/交付/
+**/bin/
+**/obj/
+*.user
+*.log
+.env*
+*.key
+*.pfx
+*.dpapi
+.DS_Store
