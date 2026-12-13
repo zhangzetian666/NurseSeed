@@ -1,0 +1,133 @@
+#access,
+body.locked #root,
+body.locked #toast,
+#access [hidden] {
+  display: none !important;
+}
+body.locked #access {
+  position: fixed;
+  inset: 0;
+  display: flex !important;
+  overflow: auto;
+  background: linear-gradient(145deg, #e1f4ef, #f2f7f9 55%, #e6f0f5);
+  padding: 28px;
+  z-index: 5000;
+}
+.accessPanel {
+  margin: auto;
+  width: min(980px, 100%);
+  background: white;
+  border-radius: 24px;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  box-shadow: 0 22px 60px #13494b14;
+}
+.accessBrand {
+  background:
+    linear-gradient(175deg, #effefb 0%, #e3f9f5e6 30%, #067d7508 75%),
+    url(photo-tower.jpg) center/cover;
+  padding: 52px 42px;
+}
+.accessBrand > div {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  color: #055950;
+  font-size: 24px;
+  line-height: 1.25;
+  letter-spacing: 0.05em;
+}
+.accessBrand small {
+  font-size: 11px;
+  letter-spacing: 0.19em;
+  display: block;
+  margin-top: 4px;
+}
+.accessBrand p {
+  font-weight: 600;
+  color: #114c4a;
+  font-size: 32px;
+  margin: 40px 0 0;
+}
+#credentials {
+  padding: 56px clamp(28px, 4vw, 56px);
+}
+#credentials p {
+  color: #627887;
+  margin: 8px 0 28px;
+  font-size: 14px;
+}
+#credentials label {
+  display: block;
+  margin: 16px 0 0;
+  font-weight: 600;
+}
+#credentials input,
+#credentials button {
+  height: 48px;
+  width: 100%;
+  margin-top: 7px;
+  border-radius: 10px;
+  font-size: 16px;
+}
+#credentials input {
+  font-weight: 400;
+  padding: 12px 14px;
+}
+#credentials button {
+  font-weight: 600;
+}
+#accessNotice {
+  display: block;
+  min-height: 32px;
+  padding-top: 9px;
+  font-size: 13px;
+  color: #b33b33;
+}
+#credentials .accessHelp {
+  margin: 22px 0 0;
+  font-size: 13px;
+  line-height: 1.7;
+}
+@media (max-width: 740px) {
+  body.locked #access {
+    padding: 0;
+    background: white;
+  }
+  .accessPanel {
+    display: block;
+    border-radius: 0;
+    box-shadow: none;
+    margin: 0 auto;
+    overflow: visible;
+  }
+  .accessBrand {
+    padding: 42px 7vw 68px;
+    background:
+      linear-gradient(90deg, #e5faf5f5 5%, #dff5f25e),
+      url(photo-tower.jpg) center 40% / cover;
+  }
+  .accessBrand p {
+    display: none;
+  }
+  #credentials {
+    background: white;
+    position: relative;
+    margin-top: -26px;
+    border-radius: 24px;
+    padding: 30px 7vw;
+  }
+  #credentials p {
+    margin-bottom: 20px;
+  }
+}
+@media (max-height: 500px) and (max-width: 740px) {
+  .accessBrand {
+    display: none;
+  }
+  #credentials {
+    margin-top: 0;
+    padding: 18px 6vw;
+  }
+}

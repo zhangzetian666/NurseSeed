@@ -1,0 +1,233 @@
+"""NurseSeed authorization service. Run directly, behind the supplied TLS proxy."""
+import argparse
+from datetime import datetime, timedelta, timezone
+from getpass import getpass
+import hmac
+import json
+import logging
+import os
+from pathlib import Path
+import secrets
+from urllib.parse import urlsplit
+
+from cryptography.fernet import Fernet
+from flask import Flask, request, session, render_template, redirect, url_for
+from werkzeug.exceptions import HTTPException
+from werkzeug.security import check_password_hash, generate_password_hash
+
+from storage import Store, Refused, ADMIN_TTL
+
+ZONE = timezone(timedelta(hours=8))
+CONFIG = Path(os.environ.get("NURSE_CONFIG", "/etc/nurseseed/config.json"))
+DATABASE = Path(os.environ.get("NURSE_DB", "/var/lib/nurseseed/auth.sqlite3"))
+MESSAGES = {
+    "issue": "新码已生成，之前的登录码立即失效。",
+    "revoke": "登录码已作废。",
+    "disable": "已停用，并撤销登录码和所有会话。",
+    "enable": "已重新启用，请生成新登录码。",
+    "unlock": "已解除登录锁定，请生成新码。",
+    "logout_all": "所有设备已下线，未使用的登录码已作废。",
+    "logout": "已撤销该设备的会话，保留绑定。",
+    "unbind": "已解绑，原会话立即失效。",
+    "delete": "已删除授权及其所有设备和会话。",
+}
+
+
+def check_origin(raw):
+    origin = urlsplit(raw)
+    if (not origin.hostname or origin.scheme != "https" or origin.path or
+            origin.query or origin.fragment or origin.username is not None):
+        raise ValueError("请指定无路径的 HTTPS 地址，例如 https://auth.example.com")
+    return origin
+
+
+def create_app(config, database):
+    origin = check_origin(config["origin"])
+    if not config["admin_hash"].startswith("pbkdf2:sha256:"):
+        raise ValueError("请先初始化管理员口令。")
+    store = Store(database, config["key"])
+    app = Flask(__name__)
+    app.config.update(
+        SECRET_KEY=store.tag("admin-cookie", config["admin_hash"]),
+        MAX_CONTENT_LENGTH=16 * 1024,
+        SESSION_COOKIE_NAME="__Host-nurse-admin",
+        SESSION_COOKIE_SECURE=True, SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Strict",
+        PERMANENT_SESSION_LIFETIME=timedelta(seconds=ADMIN_TTL),
+        SESSION_REFRESH_EACH_REQUEST=False, TRUSTED_HOSTS=[origin.hostname],
+    )
+    app.extensions["auth_store"] = store
+    app.json.ensure_ascii = False
+
+    @app.template_filter("localtime")
+    def localtime(epoch):
+        return datetime.fromtimestamp(epoch, ZONE).strftime("%m-%d %H:%M:%S")
+
+    @app.before_request
+    def protect():
+        if not request.is_secure or request.host.lower() != origin.netloc.lower():
+            raise Refused("请通过指定 HTTPS 地址访问。", 400)
+        if request.path.startswith("/admin"):
+            if request.method == "POST":
+                csrf = session.get("csrf")
+                if (not csrf or not hmac.compare_digest(request.form.get("csrf", "").encode(), csrf.encode())
+                        or request.headers.get("Origin", config["origin"]) != config["origin"]):
+                    raise Refused("页面已失效，请重新打开管理页。", 403)
+            elif "csrf" not in session:
+                session["csrf"] = secrets.token_urlsafe(32)
+
+    @app.after_request
+    def headers(response):
+        response.headers.update({
+            "Cache-Control": "no-store",
+            "Content-Security-Policy": "default-src 'none'; style-src 'self'; form-action 'self'; "
+                                       "base-uri 'none'; frame-ancestors 'none'",
+            # Browsers send Origin: null on form POST under no-referrer.
+            "Referrer-Policy": "same-origin",
+            "X-Content-Type-Options": "nosniff",
+            "X-Frame-Options": "DENY",
+        })
+        return response
+
+    @app.errorhandler(Exception)
+    def error(exc):
+        if isinstance(exc, Refused):
+            message, status = str(exc), exc.status
+        elif isinstance(exc, HTTPException):
+            status = exc.code
+            message = {404: "找不到此页面。", 405: "请求方法不支持。",
+                       413: "请求过大。", 415: "请发送 JSON 数据。"}.get(status, "请求格式不正确。")
+        else:
+            # No request body, client headers, URL query or raw exception values in logs.
+            logging.error("authorization service error (%s)", type(exc).__name__)
+            status, message = 500, "服务暂时不可用，请稍后重试。"
+        if request.path.startswith("/admin"):
+            return render_template("error.html", message=message), status
+        return {"error": message}, status
+
+    @app.post("/api/login")
+    @app.post("/api/session")
+    @app.post("/api/logout")
+    def api():
+        ip = request.remote_addr or "unknown"
+        login = request.path == "/api/login"
+        if login:
+            store.rate("login-ip", ip, 30, 300)
+        else:
+            store.rate("session-ip", ip, 360, 60)
+        body = request.get_json()
+        if not isinstance(body, dict):
+            raise Refused("请发送 JSON 对象。")
+        if login:
+            return store.login(body)
+        return store.session(body, request.headers.get("Authorization", ""), request.path == "/api/logout")
+
+    @app.get("/")
+    def home():
+        return redirect(url_for("admin"))
+
+    @app.get("/admin")
+    @app.get("/admin/")
+    def admin():
+        if not store.is_admin(session.get("sid")):
+            return render_template("login.html")
+        page = min(100000, max(1, request.args.get("page", 1, type=int)))
+        return render_template("accounts.html", **store.overview(page=page))
+
+    @app.post("/admin/login")
+    def admin_login():
+        store.rate("admin-ip", request.remote_addr or "unknown", 5, 900)
+        store.rate("admin-global", "all", 25, 900)
+        password = request.form.get("password", "")
+        if not 14 <= len(password) <= 256 or not check_password_hash(config["admin_hash"], password):
+            raise Refused("管理口令不正确。", 401)
+        if session.get("sid"):
+            store.stop_admin(session["sid"])
+        session.clear()
+        session.permanent = True
+        session.update(sid=store.start_admin(), csrf=secrets.token_urlsafe(32))
+        return redirect(url_for("admin"), 303)
+
+    @app.post("/admin/logout")
+    def admin_logout():
+        if session.get("sid"):
+            store.stop_admin(session["sid"])
+        session.clear()
+        return redirect(url_for("admin"), 303)
+
+    @app.post("/admin/users")
+    def users():
+        if not store.is_admin(session.get("sid")):
+            raise Refused("管理会话已到期，请重新登录。", 401)
+        store.rate("admin-action", session["sid"], 60, 60)
+        action = request.form.get("action", "")
+        if action in ("authorize", "search"):
+            phone = request.form.get("phone", "").strip()
+            if action == "authorize":
+                store.authorize(phone)
+            return render_template("accounts.html", **store.overview(phone),
+                                   notice="授权已添加，请生成登录码。" if action == "authorize" else "")
+        if action not in MESSAGES:
+            raise Refused("操作不支持。")
+        uid = request.form.get("uid", type=int)
+        did = request.form.get("device", type=int)
+        if not uid or not 0 < uid < 2**63 or (did is not None and not 0 < did < 2**63):
+            raise Refused("记录编号无效。")
+        if action == "issue":
+            store.rate("issue", str(uid), 6, 300)
+        otp = store.manage(uid, action, did, request.form.get("confirm", ""))
+        return render_template("accounts.html", notice=MESSAGES[action], code=otp,
+                               **store.overview(uid=None if action == "delete" else uid))
+
+    return app
+
+
+def configure(args):
+    if args.command == "init":
+        if CONFIG.exists():
+            raise SystemExit("配置已存在，初始化不会覆盖。")
+        check_origin(args.origin)
+        config = {"origin": args.origin, "key": Fernet.generate_key().decode("ascii")}
+    else:
+        config = json.loads(CONFIG.read_text("utf-8"))
+    if args.password_file:
+        path = Path(args.password_file)
+        if os.name == "posix" and (path.stat().st_mode & 0o077 or path.stat().st_uid != os.geteuid()):
+            raise SystemExit("口令文件须归当前用户所有且权限为 0600 或 0400。")
+        password = path.read_text("utf-8").rstrip("\r\n")
+    else:
+        password = getpass("请输入管理员口令（至少 14 个字符） ")
+        if password != getpass("请再次输入 "):
+            raise SystemExit("两次输入不一致。")
+    if not 14 <= len(password) <= 256 or not password.strip():
+        raise SystemExit("请使用 14 至 256 个字符的独立强口令。")
+    config["admin_hash"] = generate_password_hash(password, method="pbkdf2:sha256:1000000")
+    target = CONFIG if args.command == "init" else CONFIG.with_suffix(".new")
+    with os.fdopen(os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as out:
+        json.dump(config, out)
+    if target != CONFIG:
+        target.replace(CONFIG)
+    print("配置已保存。请重启服务以应用配置。")
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    parser = argparse.ArgumentParser()
+    commands = parser.add_subparsers(dest="command", required=True)
+    setup = commands.add_parser("init")
+    setup.add_argument("--origin", required=True)
+    setup.add_argument("--password-file")
+    commands.add_parser("passwd").add_argument("--password-file")
+    commands.add_parser("serve")
+    args = parser.parse_args()
+    if args.command == "serve":
+        from waitress import serve
+        # Waitress has no access logger by default. Suppress parser diagnostics too,
+        # since malformed request lines could contain personal data.
+        logging.getLogger("waitress").setLevel(logging.CRITICAL)
+        serve(create_app(json.loads(CONFIG.read_text("utf-8")), DATABASE),
+              host="127.0.0.1", port=8787, threads=6, connection_limit=100, channel_timeout=30,
+              max_request_body_size=65536, expose_tracebacks=False,
+              trusted_proxy="127.0.0.1", trusted_proxy_count=1,
+              trusted_proxy_headers={"x-forwarded-for", "x-forwarded-proto"})
+    else:
+        configure(args)

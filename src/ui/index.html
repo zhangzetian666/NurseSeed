@@ -11,9 +11,50 @@
     <link rel="icon" href="mark.svg" />
     <link rel="stylesheet" href="style.css" />
     <link rel="stylesheet" href="resources.css" />
+    <link rel="stylesheet" href="search.css" />
+    <link rel="stylesheet" href="mobile.css" />
+    <link rel="stylesheet" href="access.css" />
   </head>
-  <body>
-    <div id="root">
+  <body class="locked">
+    <section id="access">
+      <div class="accessPanel">
+        <div class="accessBrand">
+          <div>
+            <img src="mark.svg" width="48" height="48" alt="" /><b>护研智核<small>NURSESEED</small></b>
+          </div>
+          <p>护理科研工作台</p>
+        </div>
+        <form id="credentials" autocomplete="off">
+          <h1>手机号登录</h1>
+          <p>请使用管理员已授权的手机号和一次性登录码。</p>
+          <label
+            >手机号<input
+              id="account"
+              type="tel"
+              inputmode="numeric"
+              maxlength="11"
+              autocomplete="tel-national"
+              placeholder="请输入 11 位手机号"
+              required
+          /></label>
+          <label
+            >一次性登录码<input
+              id="passcode"
+              type="password"
+              inputmode="numeric"
+              maxlength="8"
+              autocomplete="one-time-code"
+              placeholder="向管理员获取 8 位登录码"
+              required
+          /></label>
+          <span id="accessNotice" role="status">正在检查登录状态…</span>
+          <button id="signIn" type="submit" class="primary" disabled>登录</button>
+          <button id="recheck" type="button" hidden>重新连接</button>
+          <p class="accessHelp">登录码 5 分钟内有效。每个手机号最多绑定两台设备，换机请联系管理员解绑。</p>
+        </form>
+      </div>
+    </section>
+    <div id="root" inert>
       <aside id="side"></aside>
       <div id="frame">
         <header id="bar"></header>
@@ -27,11 +68,13 @@
     <script src="jstat.js"></script>
     <script src="pptxgenjs.js"></script>
     <script src="jszip.js"></script>
+    <script src="android.js"></script>
     <script src="core.js"></script>
     <script src="catalog.js"></script>
     <script src="research.js"></script>
     <script src="evidence.js"></script>
     <script src="imports.js"></script>
+    <script src="search.js"></script>
     <script src="data.js"></script>
     <script src="quality.js"></script>
     <script src="outputs.js"></script>
@@ -39,8 +82,13 @@
     <script src="buddy-data.js"></script>
     <script src="resources.js"></script>
     <script src="templates.js"></script>
+    <script src="deck-credits.js"></script>
+    <script src="deck-content.js"></script>
+    <script src="deck-figures.js"></script>
+    <script src="deck-export.js"></script>
     <script src="deck-render.js"></script>
     <script src="qa.js"></script>
+    <script src="mobile.js"></script>
     <script src="boot.js"></script>
   </body>
 </html>

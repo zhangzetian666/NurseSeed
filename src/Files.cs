@@ -31,6 +31,31 @@ internal sealed partial class Studio
         try { using var r = new StreamReader(stream, new UTF8Encoding(false, true), true, 4096, true); return r.ReadToEnd(); }
         catch (DecoderFallbackException) { stream.Position = 0; using var gb = new StreamReader(stream, Encoding.GetEncoding("GB18030")); return gb.ReadToEnd(); }
     }
+    string? ChooseCover()
+    {
+        using var dialog = new OpenFileDialog { Filter = "科室照片 |*.png;*.jpg;*.jpeg", RestoreDirectory = true };
+        if (!test && dialog.ShowDialog(this) != DialogResult.OK) return null;
+        using var stream = test ? typeof(Studio).Assembly.GetManifestResourceStream("photo-ward.jpg")! : dialog.OpenFile();
+        if (stream.Length > 12 * 1024 * 1024) throw new Exception("照片应在 12 MB 以内。");
+        using var photo = Image.FromStream(stream, true, true);
+        if ((long)photo.Width * photo.Height > 40000000) throw new Exception("照片尺寸过大，请缩小后重试。");
+        if (photo.PropertyIdList.Contains(0x112))
+        {
+            var orientation = photo.GetPropertyItem(0x112)?.Value?.FirstOrDefault() ?? 1;
+            photo.RotateFlip(orientation switch { 2 => RotateFlipType.RotateNoneFlipX, 3 => RotateFlipType.Rotate180FlipNone, 4 => RotateFlipType.Rotate180FlipX, 5 => RotateFlipType.Rotate90FlipX, 6 => RotateFlipType.Rotate90FlipNone, 7 => RotateFlipType.Rotate270FlipX, 8 => RotateFlipType.Rotate270FlipNone, _ => RotateFlipType.RotateNoneFlipNone });
+        }
+        // Render to a fresh bitmap so camera metadata and location never enter the project.
+        double scale = Math.Min(1, 1920.0 / Math.Max(photo.Width, photo.Height));
+        using var bmp = new Bitmap(Math.Max(1, (int)(photo.Width * scale)), Math.Max(1, (int)(photo.Height * scale)));
+        using (var g = Graphics.FromImage(bmp))
+        {
+            g.Clear(Color.White);
+            g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+            g.DrawImage(photo, 0, 0, bmp.Width, bmp.Height);
+        }
+        using var output = new MemoryStream(); bmp.Save(output, System.Drawing.Imaging.ImageFormat.Jpeg);
+        return "data:image/jpeg;base64," + Convert.ToBase64String(output.ToArray());
+    }
     string? ChooseMini()
     {
         if (test) return null;

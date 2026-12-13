@@ -16,9 +16,14 @@ internal static class Program
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
         ApplicationConfiguration.Initialize();
         var testing = args.Contains("--self-test");
-        using var mutex = new Mutex(true, testing ? Guid.NewGuid().ToString() : @"Local\NurseSeed.Studio.v1", out var acquired);
+#if LOCAL_DEMO
+        const string workspace = "NurseSeed-Demo";
+#else
+        const string workspace = "NurseSeed";
+#endif
+        using var mutex = new Mutex(true, testing ? Guid.NewGuid().ToString() : @"Local\" + workspace + ".Studio.v1", out var acquired);
         if (!acquired) { MessageBox.Show("护研智核已经打开，请切换至现有窗口。", "护研智核"); return 1; }
-        var root = testing ? Path.Combine(Path.GetTempPath(), "NurseSeed-QA-" + Guid.NewGuid().ToString("N")) : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NurseSeed");
+        var root = testing ? Path.Combine(Path.GetTempPath(), "NurseSeed-QA-" + Guid.NewGuid().ToString("N")) : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), workspace);
         Directory.CreateDirectory(root);
         using var window = new Studio(root, testing);
         Application.Run(window);
@@ -33,11 +38,14 @@ internal sealed partial class Studio : Form
     readonly bool test;
     public int Result = 0;
     CoreWebView2 Web => browser.CoreWebView2;
-    readonly System.Windows.Forms.Timer deadline = new() { Interval = 120000 };
+    readonly System.Windows.Forms.Timer deadline = new() { Interval = 230000 };
     public Studio(string path, bool testing)
     {
         root = path; test = testing;
-        Text = "护研智核 1.1  ·  NurseSeed";
+        Text = "护研智核 1.2  ·  NurseSeed";
+#if LOCAL_DEMO
+        Text += "  ·  仅供本机联调  ·  演示号码 13900000000";
+#endif
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -78,7 +86,7 @@ internal sealed partial class Studio : Form
             var name = u.AbsolutePath.TrimStart('/');
             if (name == "") name = "index.html";
             Stream? data = e.Request.Uri.StartsWith(Origin, StringComparison.Ordinal) && Regex.IsMatch(name, @"^[a-zA-Z0-9_.-]+$") ? Assembly.GetExecutingAssembly().GetManifestResourceStream(name) : null;
-            var mime = Path.GetExtension(name) switch { ".png" => "image/png", ".css" => "text/css", ".js" => "text/javascript", ".svg" => "image/svg+xml", ".html" => "text/html", _ => "text/plain" };
+            var mime = Path.GetExtension(name) switch { ".jpg" => "image/jpeg", ".png" => "image/png", ".css" => "text/css", ".js" => "text/javascript", ".svg" => "image/svg+xml", ".html" => "text/html", _ => "text/plain" };
             e.Response = env.CreateWebResourceResponse(data, data == null ? 404 : 200, data == null ? "Missing" : "OK", $"Content-Type: {mime}; charset=utf-8\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff");
         };
         Web.WebMessageReceived += OnMessage;
@@ -108,43 +116,46 @@ internal sealed partial class Studio : Form
             id = msg.GetProperty("id").GetInt32();
             string Arg(string key) => msg.TryGetProperty(key, out var item) ? item.GetString() ?? "" : "";
             object? value = true;
-            switch (Arg("op"))
-            {
-                case "init": value = new { state = ReadSecret("workspace"), hasKey = ReadSecret("model-key").Length > 0, test }; break;
-                case "save": WriteSecret("workspace", Arg("state")); break;
-                case "credentials": WriteSecret("model-key", Arg("key")); break;
-                case "ask": value = await Sources.Ask(Arg("url"), Arg("model"), ReadSecret("model-key"), Arg("text")); break;
-                case "search": value = await Sources.Search(Arg("source"), Arg("query")); break;
-                case "verify": value = await Sources.Verify(Arg("doi"), Arg("pmid")); break;
-                case "mini": value = ChooseMini(); break;
-                case "copy": if (!test) Clipboard.SetText(Arg("text")); break;
-                case "bibliography": value = OpenBibliography(); break;
-                case "sheet": value = OpenSheet(); break;
-                case "export": value = Export(Arg("name"), Arg("data")); break;
-                case "pdf":
-                    {
-                        string? dest = ChooseFile(Arg("name"));
-                        if (dest == null) { value = false; break; }
-                        var settings = Web.Environment.CreatePrintSettings(); settings.ShouldPrintBackgrounds = true;
-                        value = await Web.PrintToPdfAsync(dest, settings); break;
-                    }
-                case "open":
-                    {
-                        var link = new Uri(Arg("url"));
-                        string[] hosts = ["europepmc.org", "pubmed.ncbi.nlm.nih.gov", "doi.org", "pmc.ncbi.nlm.nih.gov", "www.ncbi.nlm.nih.gov", "meshb.nlm.nih.gov", "www.cnki.net", "kns.cnki.net", "www.cqvip.com", "qikan.cqvip.com", "www.yiigle.com", "rs.yiigle.com", "www.wanfangdata.com.cn", "s.wanfangdata.com.cn", "d.wanfangdata.com.cn"];
-                        bool resource = link.AbsoluteUri is "https://yixiaoyan.com/?distId=655";
-                        if (link.Scheme != "https" || !link.IsDefaultPort || link.UserInfo != "" || (!hosts.Contains(link.Host) && !resource)) throw new Exception("仅可打开受支持的文献来源或资源主页。");
-                        if (!test) Process.Start(new ProcessStartInfo(link.AbsoluteUri) { UseShellExecute = true }); break;
-                    }
-                case "qa" when test: Log(Arg("text")); break;
-                case "snap" when test:
-                    {
-                        using var output = File.Create(Path.Combine(root, Path.GetFileName(Arg("name")) + ".png"));
-                        await Web.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, output); break;
-                    }
-                case "finish" when test: Log(Arg("text")); Result = Arg("text") == "PASS" ? 0 : 1; Close(); return;
-                default: throw new Exception("未知操作");
-            }
+            var op = Arg("op");
+            if (op is "login" or "session" or "logout") value = await Authenticate(op, Arg("phone"), Arg("code"));
+            else if (!Authorized) throw new Exception("登录已过期，请重新登录。");
+            else switch (op)
+                {
+                    case "init": value = new { state = ReadSecret(SpaceFile("workspace")), hasKey = ReadSecret(SpaceFile("model-key")).Length > 0, test }; break;
+                    case "save": WriteSecret(SpaceFile("workspace"), Arg("state")); break;
+                    case "credentials": WriteSecret(SpaceFile("model-key"), Arg("key")); break;
+                    case "ask": value = await Sources.Ask(Arg("url"), Arg("model"), ReadSecret(SpaceFile("model-key")), Arg("text")); break;
+                    case "search": value = await Sources.Search(Arg("source"), Arg("query"), Arg("field") is "" ? "any" : Arg("field")); break;
+                    case "verify": value = await Sources.Verify(Arg("doi"), Arg("pmid")); break;
+                    case "mini": value = ChooseMini(); break;
+                    case "coverPhoto": value = ChooseCover(); break;
+                    case "bibliography": value = OpenBibliography(); break;
+                    case "sheet": value = OpenSheet(); break;
+                    case "export": value = Export(Arg("name"), Arg("data")); break;
+                    case "pdf":
+                        {
+                            string? dest = ChooseFile(Arg("name"));
+                            if (dest == null) { value = false; break; }
+                            var settings = Web.Environment.CreatePrintSettings(); settings.ShouldPrintBackgrounds = true;
+                            value = await Web.PrintToPdfAsync(dest, settings); break;
+                        }
+                    case "open":
+                        {
+                            var link = new Uri(Arg("url"));
+                            string[] hosts = ["openalex.org", "europepmc.org", "pubmed.ncbi.nlm.nih.gov", "doi.org", "pmc.ncbi.nlm.nih.gov", "www.ncbi.nlm.nih.gov", "meshb.nlm.nih.gov", "www.cnki.net", "kns.cnki.net", "www.cqvip.com", "qikan.cqvip.com", "www.yiigle.com", "rs.yiigle.com", "www.wanfangdata.com.cn", "s.wanfangdata.com.cn", "d.wanfangdata.com.cn"];
+                            bool resource = link.AbsoluteUri is "https://yixiaoyan.com/?distId=655";
+                            if (link.Scheme != "https" || !link.IsDefaultPort || link.UserInfo != "" || (!hosts.Contains(link.Host) && !resource)) throw new Exception("仅可打开受支持的文献来源或资源主页。");
+                            if (!test) Process.Start(new ProcessStartInfo(link.AbsoluteUri) { UseShellExecute = true }); break;
+                        }
+                    case "qa" when test: Log(Arg("text")); break;
+                    case "snap" when test:
+                        {
+                            using var output = File.Create(Path.Combine(root, Path.GetFileName(Arg("name")) + ".png"));
+                            await Web.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, output); break;
+                        }
+                    case "finish" when test: Log(Arg("text")); Result = Arg("text") == "PASS" ? 0 : 1; Close(); return;
+                    default: throw new Exception("未知操作");
+                }
             if (!IsDisposed) Web.PostWebMessageAsJson(JsonSerializer.Serialize(new { id, value }));
         }
         catch (Exception e)

@@ -10,6 +10,15 @@
 *.key
 *.pfx
 *.dpapi
+*.keystore
+*.jks
+*.p12
+*.apk
+*.aab
+*.pem
+android/local.properties
+**/__pycache__/
+*.sqlite*
 .DS_Store
 
 nursebuddy/project.private.config.json

@@ -84,6 +84,7 @@ const word = async (name, text) => sendBlob(name.slice(0, 70) + '.docx', await d
 async function pdf(name, body) {
   $('print').innerHTML = `<h2>${esc(name)}</h2><small>${marking}　${today()}</small>${body}`;
   try {
+    if (window.NurseSeedAndroid) toast('请在系统打印界面选择「另存为 PDF」');
     if (await host('pdf', { name: name + '.pdf' })) toast('PDF 已保存');
   } finally {
     $('print').innerHTML = '';
@@ -400,37 +401,157 @@ const palettes = [
   ['354088', '6372CF', 'F4F6FF'],
 ];
 function preview() {
-  return `<div id="liveDeck">${slideHtml(p.slides[slideNo], slideNo, p.slides.length, p)}</div>`;
+  return '<div id="liveDeck">' + slideHtml(p.slides[slideNo], slideNo, p.slides.length, p) + '</div>';
+}
+const layoutOptions = {
+  text: '自由文字',
+  brief: '要点说明',
+  spotlight: '图文聚焦',
+  compare: '双栏对照',
+  timeline: '时间轴',
+  table: '对照表',
+  chart: '数据图表',
+  gantt: '甘特图',
+  fishbone: '鱼骨图',
+  contents: '目录',
+  divider: '章节页',
+  closing: '结束页',
+};
+const layoutHelp = {
+  text: '正文可分行书写，较长内容导出时自动续页。',
+  brief: '每行填写「小标题 | 说明」，可写 2 至 5 行。',
+  spotlight: '第一行是核心问题，接着写三行「小标题 | 说明」。',
+  compare: '首行是左右列标题。以下 2 至 4 行逐项对读，用竖线分隔。',
+  timeline: '填写 3 至 5 行「时间节点 | 说明」。',
+  table: '第一行是表头。用竖线或制表符分隔 2 至 4 列，含表头最多 6 行。',
+  chart:
+    '首列为项目名，其后填一到两列非负数。可加表头「项目 | 改进前 | 改进后」自定义图例。支持 2 至 6 组。',
+  gantt: '填写 4 至 6 行「工作 | 开始周 | 持续周数 | 负责角色」。计划期为八周。',
+  fishbone: '填写 4 或 6 行「类别 | 待核原因一 | 待核原因二」，每项原因不超过 13 字。',
+  contents: '每行填写「章节名 | 简介」，共四章。使用目录跳转到对应章节。',
+  divider: '在正文填写章节简介，修改标题会同步更新对应的导航。',
+  closing: '修改致谢语和邀请讨论的内容。',
+  cover: '第一行填写汇报人或科室，第二行填写日期。请确保照片已获授权，且不含患者资料。',
+};
+const coverOptions = ['院景蓝白', '纪实通栏', '学术留白', '全景深色', '横幅拼图', '双栏图文'];
+function deckHelp(s) {
+  const kind = slideNo === 0 ? 'cover' : s.kind || 'text';
+  return (deckFits(kind, splitDeckRows(s.b)) ? '' : '内容格式不符，已完整保留为文字。') + layoutHelp[kind];
+}
+function currentKind(s) {
+  return slideNo === 0
+    ? 'cover'
+    : s.kind === 'cover'
+      ? 'text'
+      : s.kind || (slideNo === 5 && validDeckFigure('chart', splitDeckRows(s.b)) ? 'chart' : 'text');
 }
 pages.ppt = () => {
   p.slides ??= newSlides();
   slideNo = Math.min(slideNo, p.slides.length - 1);
-  let s = p.slides[slideNo];
+  let s = p.slides[slideNo],
+    kind = currentKind(s);
+  const pageTools =
+    slideNo === 0
+      ? sel(
+          'coverMode',
+          coverOptions.map((s, i) => [i, s]),
+          p.coverMode ?? defaultCover(p),
+          'compact',
+        ) +
+        btn('换封面照片', 'coverPhoto', '', 'image', 'chip') +
+        (p.coverPhoto ? btn('恢复配图', 'resetCover', '', 'undo-2', 'chip') : '')
+      : sel('pageKind', Object.entries(layoutOptions), kind, 'compact');
   return (
     title(
       '汇报 PPT',
-      '内容和配色独立编辑，导出可修改的 PowerPoint 幻灯片及讲者备注。',
+      p.deckName || p.topic,
       btn('模板库 · 120 套', 'openGallery', '', 'layout-template') +
         btn('AI 生成', 'startAI', '', 'sparkles') +
         btn('从项目更新', 'regen', '', 'refresh-cw') +
         primary('导出 PPTX', 'exportSlides', '', 'download'),
     ) +
-    `<div class="stack"><div class="card stack"><div class="between wrap"><div class="pillset">${p.slides.map((s, i) => btn(i + 1, 'slide', i, '', 'chip ' + (i === slideNo ? 'active' : ''))).join('')}${btn('加页', 'newSlide', '', 'plus', 'chip')}</div>${sel(
+    '<section class="card stack"><div class="between wrap"><div class="pillset">' +
+    p.slides
+      .map((s, i) =>
+        btn(i + 1, 'slide', i, '', 'chip ' + (i === slideNo ? 'active' : ''), 'title="' + esc(s.t) + '"'),
+      )
+      .join('') +
+    btn('加页', 'newSlide', '', 'plus', 'chip') +
+    '</div>' +
+    sel(
       'theme',
       colorNames.map((s, i) => [i, s]),
       p.theme,
       'compact',
-    )}</div><div class="duo top"><div class="stack">${field('本页标题', inp('st', s.t))}${field('内容 · 较长正文在导出时续页', area('sb', s.b, '', 6))}${field('讲者备注', area('sn', s.n, '', 4))}</div><div class="stack">${preview()}${note('' + (slideNo === 5 ? '输入多行「项目 | 数值」自动显示条形图。' : '预览使用与导出相同的版式，长文导出时会续页。') + '')}<div class="end">${p.slides.length > 1 ? btn('删除本页', 'delSlide', '', 'trash-2') : ''}${btn('保存', 'saveSlide', '', 'save', 'soft')}</div></div></div></div></div>`
+    ) +
+    '</div>' +
+    '<div class="slideWorkspace"><div class="stack"><div class="row wrap">' +
+    pageTools +
+    '</div>' +
+    field('本页标题', inp('st', s.t)) +
+    field('正文', area('sb', s.b, '', 7)) +
+    '<small id="deckHint">' +
+    esc(deckHelp({ ...s, kind })) +
+    '</small>' +
+    field('讲者备注', area('sn', s.n, '', 3)) +
+    '</div><div class="stack">' +
+    preview() +
+    '<div class="between wrap"><small>第 ' +
+    (slideNo + 1) +
+    ' / ' +
+    p.slides.length +
+    ' 页</small><div class="row">' +
+    (p.slides.length > 1 ? btn('删除本页', 'delSlide', '', 'trash-2') : '') +
+    btn('保存', 'saveSlide', '', 'save', 'soft') +
+    '</div></div></div></div></section>'
   );
 };
+function readSlide() {
+  return {
+    ...p.slides[slideNo],
+    t: val('st'),
+    b: val('sb'),
+    n: val('sn'),
+    kind: slideNo === 0 ? 'cover' : val('pageKind') || 'text',
+  };
+}
 function saveSlide() {
-  p.slides[slideNo] = { t: validate(val('st')), b: validate(val('sb')), n: validate(val('sn')) };
+  const s = readSlide();
+  [s.t, s.b, s.n].forEach(validate);
+  const old = p.slides[slideNo];
+  if (s.kind === 'divider' && s.section != null && s.t !== old.t) {
+    let toc = p.slides.find((x) => x.kind === 'contents');
+    if (toc) {
+      let rows = splitDeckRows(toc.b);
+      if (deckFits('contents', rows)) {
+        rows[s.section][0] = s.t.replace(/[|｜]/g, ' ');
+        toc.b = rows.map((r) => r.join('|')).join('\n');
+      }
+    }
+  }
+  p.slides[slideNo] = s;
+  if (!slideNo) p.coverMode = +val('coverMode');
   p.theme = +val('theme');
   persist('保存演示文稿', true);
 }
-inputs.st = inputs.sb = () => editorPreview();
-changes.theme = () => {
+inputs.st = inputs.sb = changes.pageKind = () => editorPreview();
+changes.theme = changes.coverMode = () => {
   saveSlide();
+  render();
+};
+actions.coverPhoto = async () => {
+  let at = p;
+  saveSlide();
+  const data = await host('coverPhoto');
+  if (!data || p !== at) return;
+  at.coverPhoto = data;
+  await persist('更换封面照片', true);
+  render();
+};
+actions.resetCover = () => {
+  saveSlide();
+  delete p.coverPhoto;
+  persist('恢复模板照片', true);
   render();
 };
 actions.saveSlide = () => {
@@ -471,6 +592,7 @@ actions.regen = () =>
       delete p.deckName;
       delete p.variant;
       delete p.photo;
+      delete p.coverMode;
       slideNo = 0;
       persist('更新演示文稿', true);
       render();
@@ -491,21 +613,33 @@ async function slidesFile() {
   ppt.title = p.topic;
   ppt.company = 'NurseSeed';
   ppt.theme = { headFontFace: 'Microsoft YaHei', bodyFontFace: 'Microsoft YaHei', lang: 'zh-CN' };
-  const expanded = p.slides.flatMap((s, i) =>
-    chunks(s.b).map((b, j) => ({ ...s, t: s.t + (j ? '（续）' : ''), b, index: i, continuation: j })),
-  );
-  for (const s of expanded) {
-    let slide = ppt.addSlide();
-    await paintPpt(
-      ppt,
-      slide,
-      slideScene(s, s.continuation ? Math.max(1, s.index) : s.index, p.slides.length, p),
+  const expanded = p.slides.flatMap((s, i) => {
+    const kind = s.kind || 'text';
+    const pages =
+      kind !== 'text' && deckFits(kind, splitDeckRows(s.b)) && s.b.length <= 480 ? [s.b] : chunks(s.b);
+    return pages.map((b, j) => ({ ...s, t: s.t + (j ? '（续）' : ''), b, kind: j ? 'text' : s.kind }));
+  });
+  const design = { ...p, slides: expanded },
+    scenes = [];
+  for (const [i, s] of expanded.entries()) {
+    const slide = ppt.addSlide(),
+      items = slideScene(s, i, expanded.length, design);
+    scenes.push(items);
+    await paintPpt(ppt, slide, items);
+    const credits = [
+      ...new Set(
+        items.filter((o) => o.type === 'image' && deckCredits[o.id]).map((o) => deckCredits[o.id]),
+      ),
+    ];
+    slide.addNotes(
+      [s.n || '请核实资料来源。', ...(credits.length ? ['', '图片来源', ...credits] : [])].join('\n'),
     );
-    slide.addNotes(s.n || '请核实资料来源。');
   }
   // PptxGenJS 4.0.1 emits the notes master after slide IDs. Restore ECMA-376 element order.
   let output = await ppt.write({ outputType: 'blob', compression: true });
   let zip = await JSZip.loadAsync(await output.arrayBuffer());
+  await normalizeDeckCharts(zip);
+  await finalizeDeckLayout(zip, scenes);
   let file = 'ppt/presentation.xml',
     xml = await zip.file(file).async('string');
   zip.file(

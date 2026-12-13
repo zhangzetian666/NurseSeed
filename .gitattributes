@@ -5,4 +5,5 @@ src/vendor/** linguist-vendored
 
 *.docx binary
 *.png binary
+*.jpg binary
 nursebuddy/lib/*.js linguist-generated

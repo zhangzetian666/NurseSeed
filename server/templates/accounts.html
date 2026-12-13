@@ -1,0 +1,87 @@
+{% extends 'base.html' %}
+{% macro hidden(uid) %}
+  <input type="hidden" name="csrf" value="{{ session.csrf }}">
+  <input type="hidden" name="uid" value="{{ uid }}">
+{% endmacro %}
+{% block main %}
+<div class="bar">
+  <h1>手机号授权</h1><small>北京时间　{{ now|localtime }}</small>
+</div>
+<p>已启用 {{ totals.enabled }} / {{ totals.total }} 个手机号，{{ totals.sessions }} 个有效会话。每个手机号最多绑定两台设备，Windows 和 Android 合并计算。</p>
+<section class="sheet">
+  <form action="/admin/users" method="post" class="row" autocomplete="off">
+    <input type="hidden" name="csrf" value="{{ session.csrf }}">
+    <input type="tel" name="phone" value="{{query}}" aria-label="大陆手机号" required pattern="1[3-9][0-9]{9}" maxlength="11" placeholder="输入完整的 11 位手机号">
+    <button name="action" value="search">查找</button>
+    <button class="primary" name="action" value="authorize">添加授权</button>
+    <a href="/admin">全部账号</a>
+  </form>
+</section>
+{% if notice %}<p class="notice" role="status">{{ notice }}</p>{% endif %}
+{% if code %}
+<section class="sheet code">
+  <div><b>{{accounts[0].phone}} 的一次性登录码</b><p>仅本页显示，5 分钟有效。请通过私密渠道交给用户，勿刷新本页。</p></div>
+  <output id="code">{{code}}</output>
+  <a href="/admin">完成并隐藏</a>
+</section>
+{% endif %}
+{% for account in accounts %}
+<article class="sheet">
+  <div class="bar">
+    <div class="row">
+      <strong>{{account.phone}}</strong>
+      {% if not account.enabled %}<span class="label off">已停用</span>
+      {% elif account.locked %}<span class="label off">已锁定</span>
+      {% else %}<span class="label">已授权</span>{% endif %}
+      <small>已绑定 {{account.devices|length}} / 2 台</small>
+    </div>
+    <form class="row" method="post" action="/admin/users">
+      {{hidden(account.id)}}
+      {% if account.enabled %}
+        {% if account.locked %}
+          <button name="action" value="unlock">解除锁定</button>
+        {% else %}
+          <button class="primary" name="action" value="issue">生成登录码</button>
+        {% endif %}
+        {% if account.code_until > now %}
+          <button name="action" value="revoke">作废登录码</button>
+        {% endif %}
+        <button name="action" value="disable">停用并下线</button>
+      {% else %}<button name="action" value="enable">重新启用</button>{% endif %}
+    </form>
+  </div>
+  {% if account.code_until > now %}<p>已发码，有效至 {{ account.code_until|localtime }}。重新生成后旧码失效。</p>{% endif %}
+  {% for device in account.devices %}
+  <div class="bar device">
+    <div class="item"><b>{{'Windows' if device.platform == 'windows' else 'Android'}}</b>　{{device.name}}
+      <small><span>上次验证 {{device.seen|localtime}}</span>
+        <span>{% if device.expires > now %}会话有效至 {{device.expires|localtime}}{% else %}已下线{% endif %}</span>
+      </small>
+    </div>
+    <form method="post" class="row" action="/admin/users">
+      {{hidden(account.id)}}<input type="hidden" name="device" value="{{device.id}}">
+      {% if device.expires > now %}<button name="action" value="logout">强制下线</button>{% endif %}
+      <button class="danger" name="action" value="unbind">解绑并下线</button>
+    </form>
+  </div>
+  {% endfor %}
+  <details>
+    <summary>管理授权</summary>
+    <p>下线会撤销会话，保留设备名额。解绑会释放一个名额，未使用的登录码仍然有效。</p>
+    <form method="post" class="row" action="/admin/users">
+      {{hidden(account.id)}}<button name="action" value="logout_all">全部下线并作废登录码</button>
+    </form>
+    <p>删除将永久移除该手机号、绑定设备和全部会话。</p>
+    <form method="post" class="row" action="/admin/users" autocomplete="off">
+      {{hidden(account.id)}}
+      <input aria-label="手机号后四位" type="text" inputmode="numeric" name="confirm" maxlength="4" required pattern="[0-9]{4}" placeholder="输入手机号后四位确认">
+      <button name="action" class="danger" value="delete">永久删除授权</button>
+    </form>
+  </details>
+</article>
+{% else %}<section class="sheet">没有找到授权记录。核对手机号后可添加授权。</section>{% endfor %}
+<nav class="row">
+  {% if page>1 %}<a href="/admin?page={{page-1}}">上一页</a>{% endif %}
+  {% if more %}<a href="/admin?page={{page+1}}">下一页</a>{% endif %}
+</nav>
+{% endblock %}

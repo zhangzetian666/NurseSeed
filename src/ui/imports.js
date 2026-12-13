@@ -1,36 +1,10 @@
 // No credentials or database sessions enter the app. Import only the user's exported citations.
-const cnSources = {
-  万方: 'https://s.wanfangdata.com.cn/paper?q=',
-  知网: 'https://www.cnki.net/',
-  维普网: 'https://www.cqvip.com/',
-  中华医学会: 'https://www.yiigle.com/',
-};
-function cnPanel(zh) {
-  return `<section class="card stack"><div class="between wrap"><h3>中文文献</h3><div class="pillset">${Object.keys(
-    cnSources,
-  )
-    .map((s) => btn(s, 'cnPick', s, '', 'chip ' + ((p.cnDb || '万方') === s ? 'active' : '')))
-    .join(
-      '',
-    )}</div></div><div class="row wrap">${inp('cnQuery', p.cnQuery || zh, '中文关键词', 'style="flex:1;min-width:190px"')}${btn((p.cnDb || '万方') === '万方' ? '前往万方检索' : '复制检索词并前往官网', 'cnVisit', '', 'external-link')}${primary('导入检索结果', 'cnImport', '', 'file-input')}</div><small>在官网完成检索并导出题录，返回这里粘贴或选择文件。导入后自动去重，可在下方筛选和提取证据。</small></section>`;
-}
-actions.cnPick = (s) => {
-  p.cnDb = s;
-  p.cnQuery = val('cnQuery');
-  const q = val('query'),
-    source = val('source');
-  render();
-  $('query').value = q;
+const cnSources = { 万方: '万方', 知网: '知网', 维普网: '维普网', 中华医学会: '中华医学会' };
+actions.cnPick = (source) => {
+  if (!Object.hasOwn(cnSources, source)) return;
+  p.cnDb = source;
   $('source').value = source;
-};
-actions.cnVisit = async () => {
-  const q = validate(val('cnQuery')),
-    db = p.cnDb || '万方';
-  if (!q) throw Error('请输入检索词');
-  p.cnQuery = q;
-  if (db !== '万方') await host('copy', { text: q });
-  await host('open', { url: cnSources[db] + (db === '万方' ? encodeURIComponent(q) : '') });
-  if (db !== '万方') toast('已复制，请在官网检索框中粘贴');
+  changes.source(source);
 };
 const refTags = {
   title: 'TI T1 %T Title 题名 标题 篇名 文献题名',
@@ -183,7 +157,7 @@ function parseReferences(text, source) {
 let citationDraft;
 actions.cnImport = () => {
   citationDraft = null;
-  const query = validate(val('cnQuery'));
+  const query = validate(val('query'));
   modal(
     '导入中文题录',
     `<div class="duo">${field('来源库', sel('refSource', Object.keys(cnSources), p.cnDb || '万方'))}${field('本批检索词', inp('refQuery', query))}</div>` +
@@ -204,7 +178,9 @@ function clearPreview() {
 }
 inputs.refText = changes.refSource = clearPreview;
 actions.refSelect = async () => {
+  const target = $('refText');
   const s = await host('bibliography');
+  if (!target || target !== $('refText')) return;
   if (s !== null) {
     clearPreview();
     $('refText').value = s;
@@ -232,6 +208,7 @@ actions.cnRefSave = () => {
   const msg = `${p.cnDb} 导入 ${items.length} 条，合并重复 ${n} 条`;
   (p.searches ??= []).unshift(stamp() + '　' + query + '　' + msg);
   p.lastSearch = msg;
+  resetSearchPreview();
   filterPaper = '全部';
   citationDraft = null;
   persist('导入中文题录', true);

@@ -1,60 +1,76 @@
-# 护研智核 · NurseSeed 1.1
+# 护研智核 · NurseSeed 1.2
 
-面向护理科研与教学的 Windows 工作台，另附微信小程序 [nursebuddy](nursebuddy/) 和 [52 份 Word 资料](nursebuddy/resources/README.md)。当前为单机试用版。建议从首页的「体验示例」开始，熟悉任务卡、选题、证据表、统计、写作和汇报流程。
+面向护理科研与教学的 Windows x64 和 Android 工作台，配套手机号授权管理后台。另附独立的微信小程序 [nursebuddy](nursebuddy/) 和 [52 份 Word 资料](nursebuddy/resources/README.md)。微信小程序需自行绑定 AppID 并发布。
 
-![首页](docs/home.png)
+## 手机号登录
 
-## 使用流程
+管理员在网页中添加手机号、生成 8 位一次性登录码，核实使用者身份后通过私密渠道交付。登录码 5 分钟内有效。新码会替换旧码。当前没有接入短信服务或微信 OAuth。
 
-1. 在「新建科研任务」选择角色、任务、科室、主题、材料和时间。任务卡提供下一步建议，选题页可整理 PICO 或 PECO 问题，并进行两独立组均值比较的样本量初估。
-2. 在「文献检索」选择中文来源，或使用 PubMed 与 Europe PMC 在线检索。逐篇记录筛选理由和证据，点击「纳入」后可用于草稿。可通过 Crossref 或 PubMed 核对标识和题名，结论及引用仍需查阅原文。
-3. 在「数据统计」导入脱敏的 CSV、TSV、XLS 或 XLSX 首张表。支持描述统计、Welch t、配对 t、列联表、Pearson 相关和一元线性回归。可导出异常清单、R 脚本与图表。品管圈提供十步向导、甘特图和柏拉图。
-4. 在「论文写作」编辑初稿和综述，在「成果工具箱」整理申报、伦理、投稿和带教等材料。切换页面前保存草稿。文稿可导出 Word 或 PDF，工具箱可打包已保存文稿和证据表。
-5. 打开「分类」或「汇报 PPT → 模板库」，按主题、场景或配色搜索。点击卡片，在弹窗中用缩略图或方向键翻页。选择「使用此模板」后可修改主题、内容、配色与讲者备注，导出可编辑 PPTX。
+每个号码在 Windows 和 Android 合计最多绑定两台设备。第三台设备被拒后，原码在有效期内仍可重试。退出登录和强制下线保留绑定，换机时请用「解绑并下线」。客户端在启动和恢复前台时检查授权，在前台每 45 秒重新验证一次。服务端会话最长 30 天。停用在服务端立即生效，客户端下次验证时退出。失去连接时可以重新连接。
 
-![模板库](docs/gallery.png)
+![演示数据下的授权后台](docs/admin.png)
 
-共 12 个汇报场景和 120 个主题模板，每套 8 页。场景共享 6 种封面布局、10 套配色和原创 AI 医护示意图，内页包含时间线、图文卡片、步骤与对比版式。第 6 页可逐行输入 `项目 | 数值`，例如 `第一组 | 12` 和 `第二组 | 18`，生成条形图。统一标价 ¥19.90 / 套，试用期可直接导出。没有订单、收款或支付接口。医小演 AI 为可选的外部网站入口，由系统默认浏览器打开。
+- [本机体验步骤](tests/localdemo/README.md)和[手机管理页面](docs/admin-mobile.png)。本机联调使用回环地址和内存数据库，关闭进程即清空服务端演示数据。
+- [Ubuntu 服务部署和管理](server/README.md)。生产版本构建时指定同一 HTTPS 地址，登录前不加载工作区。管理员口令、服务端密钥、用户数据库和安卓签名文件不进入 Git。
+- 设备以系统用户或应用安装生成的随机 ID 计数，清除应用数据或重装可能要先解绑。不能凭此标识验证物理硬件。后台控制的是新版客户端的授权会话，旧版单机程序和已经导出的本地文件不会被远程禁用。
 
-[封面预览](docs/preview.png) · [内页预览](docs/inside.png) · [中文检索界面](docs/literature.png) · [nursebuddy 资料库](docs/buddy.png)
+## 选题、检索与写作
 
-## 中文文献导入
+![医护资源首页](docs/home.png)
 
-万方支持带检索词打开。知网、维普网和中华医学会期刊平台支持复制检索词并前往官网。登录、检索、全文访问及导出权限由各数据库管理。本程序不接收数据库账号或自动抓取结果。
+1. 在「新建科研任务」选择角色、任务、科室、主题、材料和时间。任务卡给出下一步建议。选题页可整理 PICO 或 PECO 问题，并进行两独立组均值比较的样本量初估。
+2. 在「文献检索」输入关键词、作者、部分题名或 DOI。可切换检索字段，也可粘贴 doi.org 链接或输入「作者：李小妹」。结果在应用内逐批显示。打开摘要，勾选后点「加入项目」。先预览不会自动纳入证据表。摘要缺失时需查原文。
+3. 在「数据统计」导入脱敏的 CSV、TSV 或 XLSX 首张表。旧 XLS 请在 Windows 打开或先转存。支持描述统计、Welch t、配对 t、列联表、Pearson 相关和一元线性回归。可导出异常清单、R 脚本与图表。品管圈提供十步向导、甘特图和柏拉图。
+4. 在「论文写作」编辑初稿和综述，在「成果工具箱」整理申报、伦理、投稿和带教材料。文稿可导出 Word 或 PDF。安卓端使用系统文件选择器和系统打印中的另存为 PDF。切换页面前请保存草稿。
 
-在官网导出题录后，返回「导入检索结果」，选定实际来源并粘贴文本或选择文件。支持常见 RIS、EndNote、RefWorks、NoteExpress、知网研学、GB/T 7714 期刊引用及带表头的 CSV / TSV。不同导出版本可能有差异，预览时请核对条数、题名和年份。文件最大 3 MB，每批最多 500 条。可先使用以下制表符示例验证导入。
+### 文献覆盖范围
 
-```text
-题名	作者	年份	刊名
-示例题名（仅用于测试）	示例作者	2026	示例期刊
-```
+中文自动检索使用 OpenAlex 和 Crossref，英文使用 PubMed、Europe PMC 和 Crossref，DOI 自动查询四个索引。每库最多取 15 条，按 DOI、PMID 或规范化题名和年份合并。不同索引可能超时或限流，可换来源重试。适合快速发现题录，正式综述要另行核对检索策略、召回数量和原文。
 
-同一标识的题录优先合并，缺少共同标识时按规范化题名和年份比对，保留已有笔记、筛选状态与来源。在线英文检索每库最多取 15 条。系统综述需要另行核实完整检索和筛选数量。
+万方、知网、维普网和中华医学会按钮会筛选本项目已导入的相应来源题录。未接入这四家数据库的实时授权接口。可在「导入题录」选择文件或粘贴合法获得的内容，选择实际来源后预览。支持常见 RIS、EndNote、RefWorks、NoteExpress、知网研学、GB/T 7714 期刊引用及带表头的 CSV / TSV。文件最大 3 MB，每批最多 500 条。检索不会自动打开外部网站。
+
+[中英文文献检索预览](docs/literature.png) · [nursebuddy 资料库](docs/buddy.png)
+
+## 汇报模板
+
+共 12 类、120 个主题，模板默认 14 页。各场景共用 6 种封面结构、10 组配色及[公开授权照片](docs/photo-sources.md)。允许更换自有封面照片。首页卡片、逐页预览和 PPTX 导出共享排版逻辑。目录与导航可跳转，内页按场景组合时间轴、护理评估表、双栏对照、鱼骨图、甘特图、可编辑数据图表和讲者备注。示例数据仅供排版演示。统一标价 ¥19.90 / 套，试用期可直接编辑和导出，未接订单或支付。
+
+![医护 PPT 模板库](docs/gallery.png)
+
+[封面](docs/preview.png) · [护理查房](docs/inside.png) · [鱼骨图](docs/fishbone.png) · [甘特图](docs/gantt.png) · [数据图表](docs/chart.png) · [Android 登录](docs/android-login.png) · [手机首页](docs/android-home.png) · [手机预览](docs/android-preview.png)
 
 ## 模型与数据
 
-- 默认使用本机规则、模板与关键词检索。在「知识与授权」登记审核过的资料摘要、来源、许可和到期日。授权有效且允许使用的匹配摘录可进入模型发送预览。科研助手和 AI 演示扩写需要在设置中配置兼容 Chat Completions 的模型名称和根地址，例如 `http://localhost:11434/v1`。程序自动追加 `/chat/completions`。支持 HTTPS 或本机回环 HTTP。未内置模型权重和密钥。
-- 每次发送前核对预览内容和服务商。模型可能产生费用或错误。在线检索发送检索式，题名核验发送标识。导入数据前先移除身份信息，程序的敏感字段检测只能辅助检查。
-- Windows 项目和密钥用当前用户 DPAPI 分别加密，保存在 `%LOCALAPPDATA%\NurseSeed`。原始统计表只在会话内处理，保存的摘要和文稿会保留。操作记录保留最近 600 条。导出文件未加密。切换 Windows 账户、重装系统前先导出成果。
-- 本版本用于学习、研究与汇报准备。正式使用时需复核统计假设、临床依据、伦理审批和版权许可。机构多人审批、角色隔离、专科模型训练和真实支付尚未实现。
+- 默认使用本机规则、模板及关键词检索。使用者可在「知识与授权」登记许可与到期日，已授权且匹配的摘录可进入模型发送预览。模型问答和 AI 扩写可在设置中配置兼容 Chat Completions 的模型名称、密钥和根地址。程序会追加 `/chat/completions`。支持 HTTPS 或本机回环 HTTP。未内置模型权重或密钥。医小演 AI 是独立外部网页入口。
+- 登录服务收取账号、一次性码及设备标识，不接收科研项目或模型密钥。检索时向相应索引发送检索词。模型调用需核对预览内容和服务商，可能产生费用。请勿输入患者身份信息，敏感字段检测只能辅助检查。
+- Windows 工作区用当前用户 DPAPI 加密，位于 `%LOCALAPPDATA%\NurseSeed`。联调工作区单独使用 `NurseSeed-Demo`。Android 使用应用私有目录和 Android Keystore。各手机号分开保存，不在两端同步，不自动继承旧单机版未绑定账号的数据。升级前请在原版本导出所需成果。
+- 原始统计表仅在会话内处理，保存的摘要和文稿会保留。导出文件未加密。切换账户、卸载或清除数据前先导出成果。正式使用时请复核统计假设、伦理审批、临床依据和版权许可。
 
-## Windows 构建与验证
+## 构建与验证
 
-在 Windows x64 上安装 .NET 10 SDK 和 Microsoft Edge WebView2 运行时，使用 PowerShell 在仓库根目录执行以下命令。编译后用户无需另装 .NET SDK。发布产物位于 `交付/护研智核 1.1.exe`，随附第三方许可。该本地构建未签名。
+Windows 端需要 .NET 10 SDK 与 Edge WebView2。Android 构建需要 Windows PowerShell 7、JDK 17、Android SDK Platform 35 和 Build Tools 35.0.0。将 `JAVA_HOME` 指向 JDK，`ANDROID_HOME` 指向 SDK。客户端最低支持 Android 8.0，并需较新的 Android System WebView。安装包使用本机长期签名，更新时需保留 `%LOCALAPPDATA%\NurseSeedSigning` 中的密钥和对应 Windows 用户 DPAPI 环境。Windows EXE 未签名。
 
 ```powershell
-./build.ps1
+# 正式版，请替换为实际授权服务地址，两端相同
+./build.ps1 -AuthUrl https://auth.example.com
+./build-android.ps1 -AuthUrl https://auth.example.com -SdkRoot $env:ANDROID_HOME
+
+# 本机联调。后台启动器的构建步骤见 tests/localdemo/README.md
+./build.ps1 -LocalDemo
+./build-android.ps1 -LocalDemo -SdkRoot $env:ANDROID_HOME
+
+# 检查 1,680 页模板、统计、题录和小程序，再用临时目录检查发布版
+node tests/check.cjs
+# 如已配置 Playwright 与 Edge，可直接读取签名 APK 测试手机页面和模拟原生桥
+node tests/android.cjs
+node tests/android.cjs '交付/本机联调/护研智核 本机联调.apk'
 ./tests/smoke.ps1 -Published
 ./tests/smoke.ps1 -Published -Online
+
+# 在已安装 server/requirements.txt 的环境中执行
+python -m unittest discover -s server -p test_auth.py
+python tests/AccessCheck/check.py
+python scripts/package-server.py
 ```
 
-测试在临时目录创建独立配置，使用示例数据遍历界面、导入题录、验证授权、导出文件，并通过 Open XML SDK 校验 Office 文件。`-Online` 另行访问 PubMed、Europe PMC 与 Crossref。模型授权预览测试不发起付费请求。测试日志和界面截图在输出的 `NurseSeed-QA-*` 临时目录中。
-
-使用 Node.js 22 或更高版本运行以下命令，无需安装 npm 包。资料已随源码提供，只有更新内容时才需重新生成。测试覆盖 960 页模板几何范围、统计与质控示例、8 类题录格式、模型输出解析和模拟微信文件操作。
-
-```powershell
-node scripts/resources.cjs
-node tests/check.cjs
-```
-
-`src/` 包含 WinForms、WebView2、文件与网络代码，`src/ui/` 包含本机界面，`src/vendor/` 附前端依赖和许可，`nursebuddy/` 是微信开发者工具可导入的项目。原始需求文档、用户数据和构建产物不纳入仓库。
+`-Online` 依赖公共索引可用性。离线测试会在独立临时目录生成测试项目和导出文件，并用 Open XML SDK 校验 Office 文件。集成测试需要本机端口 18787 空闲。`package-server.py` 生成 Ubuntu 22.04 x86_64 授权服务压缩包，附 Python 3.10 依赖及校验清单。构建产物保存在 `交付/`，原始需求页和用户数据不进仓库。

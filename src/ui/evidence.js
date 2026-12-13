@@ -45,7 +45,9 @@ function mergePapers(dest, items, query = '') {
     let old = dest.find((y) => samePaper(x, y));
     if (old) {
       n++;
-      old.source = [...new Set([...old.source.split('、'), x.source])].join('、');
+      old.source = [...new Set([...old.source.split('、'), ...x.source.split('、')])].join('、');
+      if (x.kind && !(old.kind || '').split('、').includes(x.kind))
+        old.kind = [old.kind, x.kind].filter(Boolean).join('、');
       for (let k of ['summary', 'link', 'full', 'doi', 'pmid', 'authors', 'journal', 'year'])
         if (!old[k] && x[k]) old[k] = x[k];
       continue;
@@ -69,7 +71,8 @@ function citation(x, style = 'GB') {
 let filterPaper = '全部';
 const filterNames = ['全部', '待筛选', '纳入', '排除'];
 function screen(x) {
-  const keywords = (p.query || strategy(p.topic)[2]).toLowerCase().match(/[a-z]{4,}|[一-龥]{2,}/g) || [];
+  const keywords =
+    (x.query || p.query || strategy(p.topic)[2]).toLowerCase().match(/[a-z]{4,}|[一-龥]{2,}/g) || [];
   let hits = [
     ...new Set(
       keywords.filter(
@@ -89,16 +92,16 @@ function paperView(x) {
   return `<section class="paper card stack"><div class="row wrap">${tag(x.status, x.status === '纳入' ? 'green' : x.status === '排除' ? 'orange' : '')}${tag(x.source, 'blue')}${tag(x.verified || '待核验', x.verified === '题名匹配' ? 'green' : 'orange')}<small>${esc(x.year + ' · ' + x.journal)}</small></div><h3>${esc(x.title)}</h3><small>${esc(x.authors)}<br>${esc([x.doi ? 'DOI ' + x.doi : '', x.pmid ? 'PMID ' + x.pmid : ''].filter(Boolean).join('　'))}</small>${flagged ? note('记录中含撤稿或更正标志，请回源核实。', true) : ''}<div class="callout">规则初筛　${esc(screen(x))}　${esc(x.reason)}</div><details><summary>原始摘要与证据笔记</summary><p class="text">${esc(x.summary || '该记录没有摘要，请查看原始来源。')}</p><p class="text">${esc(x.notes || '暂无证据笔记')}</p></details><div class="pillset">${x.link ? btn('回源', 'open', x.link, 'external-link', 'chip') : ''}${x.full ? btn('PMC 全文', 'open', x.full, 'book-open', 'chip') : ''}${btn('核验标识', 'verify', x.id, 'shield-check', 'chip')}${btn('阅读与提取', 'extract', x.id, 'notebook-pen', 'chip')}${btn('纳入', 'decision', x.id + '|纳入', 'check', 'chip')}${btn('排除', 'decision', x.id + '|排除', 'x', 'chip')}${btn('待筛', 'decision', x.id + '|待筛选', '', 'chip')}</div></section>`;
 }
 pages.lit = () => {
-  let [zh, en, eu] = strategy(p.topic);
   return (
     title(
       '文献与证据',
       p.topic,
-      btn('手动添加', 'manual', '', 'plus') +
+      btn('导入题录', 'cnImport', '', 'file-input') +
+        btn('手动添加', 'manual', '', 'plus') +
         btn('筛选流程', 'flow', '', 'workflow') +
         primary('导出证据表', 'matrix', '', 'download'),
     ) +
-    `<div class="stack">${cnPanel(zh)}<section class="card stack"><div class="row">${sel('source', ['双库检索', 'PubMed', 'Europe PMC'], p.source, 'compact')}${inp('query', p.query || (p.source === 'PubMed' ? en : eu), '英文关键词、PMID 或 DOI')}${primary('检索', 'search', '', 'search')}</div><small>仅发送检索式，每库最多取 15 条记录。中文方向未匹配时请补充英文关键词。${btn('核对 MeSH', 'open', 'https://meshb.nlm.nih.gov/', 'external-link', 'link')}</small><details><summary>中英文检索建议与检索记录</summary><p class="text">中文　${esc(zh)}\nPubMed　${esc(en)}\nEurope PMC　${esc(eu)}</p><p class="text muted">${esc((p.searches || []).join('\n'))}</p></details><div id="searchMsg" class="muted">${esc(p.lastSearch || '')}</div></section><div class="between wrap"><div class="pillset">${filterNames.map((f) => btn(f + ' ' + p.papers.filter((x) => f === '全部' || x.status === f).length, 'litFilter', f, '', 'chip ' + (f === filterPaper ? 'active' : ''))).join('')}</div>${goBtn('撰写综述', 'write', 'arrow-right', 'link')}</div>${
+    `<div class="stack">${searchPanel()}<div class="between wrap"><h2>项目题录</h2><div class="pillset">${filterNames.map((f) => btn(f + ' ' + p.papers.filter((x) => f === '全部' || x.status === f).length, 'litFilter', f, '', 'chip ' + (f === filterPaper ? 'active' : ''))).join('')}</div>${goBtn('撰写综述', 'write', 'arrow-right', 'link')}</div>${
       p.papers
         .filter((x) => filterPaper === '全部' || x.status === filterPaper)
         .map(paperView)
@@ -107,41 +110,11 @@ pages.lit = () => {
     }</div>`
   );
 };
-changes.source = (s) => {
-  let qs = strategy(p.topic);
-  if (qs.includes(val('query'))) $('query').value = qs[s === 'PubMed' ? 1 : 2];
-};
 actions.litFilter = (f) => {
   filterPaper = f;
   render();
 };
 actions.open = (url) => host('open', { url });
-actions.search = async () => {
-  let query = validate(val('query')),
-    source = val('source'),
-    x = p;
-  if (!query) throw Error('请输入检索式');
-  x.query = query;
-  x.source = source;
-  let db = source === '双库检索' ? ['PubMed', 'Europe PMC'] : [source];
-  $('searchMsg').textContent = '正在查询 ' + db.join(' 和 ') + ' …';
-  let results = await Promise.allSettled(db.map((source) => host('search', { source, query })));
-  let msg = results
-    .map((r, i) => {
-      if (r.status === 'rejected') return db[i] + ' 请求失败 · ' + r.reason.message;
-      let n = mergePapers(x.papers, r.value, query);
-      x.hits = (x.hits || 0) + r.value.length;
-      x.duplicates = (x.duplicates || 0) + n;
-      return `${db[i]} 返回 ${r.value.length} 条，去重 ${n} 条`;
-    })
-    .join('　');
-  x.lastSearch = msg;
-  (x.searches ??= []).unshift(stamp() + '　' + query + '　' + msg);
-  persist('文献检索与去重', true);
-  filterPaper = '全部';
-  if (page === 'lit' && p === x) render();
-  else toast('文献查询已完成');
-};
 actions.manual = () =>
   modal(
     '添加题录',
@@ -180,8 +153,10 @@ actions.manualAdd = () => {
   toast(n ? '已合并重复题录' : '已录入');
 };
 actions.verify = async (id) => {
-  const x = paperBy(id);
+  const owner = p,
+    x = paperBy(id);
   let r = await host('verify', { doi: x.doi, pmid: x.pmid });
+  if (p !== owner || page !== 'lit' || $('modal').open) return;
   x.verified = normalize(x.title) === normalize(r.title) ? '题名匹配' : '题名不符';
   x.verifyDetail = `${r.source} ${today()} ${r.title}`;
   persist('核验引用');
@@ -285,7 +260,7 @@ actions.flow = () => {
   }
   modal(
     '文献筛选流程',
-    `<div class="timeline">${[`在线检索取回 ${p.hits || 0} 条，合并重复 ${p.duplicates || 0} 条`, `中文题录导入 ${p.imports || 0} 条，合并重复 ${p.importDuplicates || 0} 条`, `项目题录 ${r.length} 条（含手动录入）`, `待筛 ${n} 条，排除 ${r.filter((x) => x.status === '排除').length} 条`, `人工纳入 ${included().length} 条`].map((x) => `<div>${x}</div>`).join('')}</div>` +
+    `<div class="timeline">${[`在线检索取回 ${p.hits || 0} 条，批内合并 ${p.previewDuplicates || 0} 条`, `选入项目 ${p.selectedHits ?? p.hits ?? 0} 条，合并已有题录 ${p.duplicates || 0} 条`, `中文题录导入 ${p.imports || 0} 条，合并重复 ${p.importDuplicates || 0} 条`, `项目题录 ${r.length} 条（含手动录入）`, `待筛 ${n} 条，排除 ${r.filter((x) => x.status === '排除').length} 条`, `人工纳入 ${included().length} 条`].map((x) => `<div>${x}</div>`).join('')}</div>` +
       note('本表只记录已取回的题录。正式系统评价请另行核实全量检索、全文获取和逐阶段排除理由。'),
     btn('导出证据表', 'matrix', '', 'download'),
   );

@@ -1,0 +1,166 @@
+.literatureSearch {
+  display: grid;
+  gap: 12px;
+}
+.searchLine {
+  display: grid;
+  grid-template-columns: minmax(155px, 19%) 105px 1fr max-content;
+  align-items: stretch;
+  gap: 9px;
+}
+.literatureSearch .searchLine :is(select, input) {
+  height: 44px;
+  padding: 8px 11px;
+}
+.srSearch {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.searchAdvanced {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.searchAdvanced summary,
+.searchAdvanced .row,
+.searchInfo p,
+.searchInfo details {
+  font-size: 13px;
+}
+.searchAdvanced .row {
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+}
+.searchAdvanced b {
+  min-width: 96px;
+}
+#searchHistory {
+  max-height: 176px;
+  overflow: auto;
+  font-size: 12px;
+  margin: 12px 0 0;
+}
+#searchMsg:empty,
+#searchResults:empty,
+.searchCounts:empty {
+  display: none;
+}
+#searchMsg,
+.searchInfo {
+  overflow-wrap: anywhere;
+}
+.searchProgress {
+  display: inline-block;
+  margin-right: 8px;
+  width: 14px;
+  height: 14px;
+  border: 2px solid #c6eae4;
+  border-top-color: var(--t);
+  border-radius: 50%;
+  animation: searchRotation 1.2s linear infinite;
+}
+@keyframes searchRotation {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.searchCounts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.searchFailure {
+  font-size: 13px;
+  color: #935210;
+  margin-top: 6px;
+}
+.searchList.card {
+  padding: 0;
+  overflow: hidden;
+}
+.searchTools {
+  background: #f3fbfa;
+  border-bottom: 1px solid #d7ebe7;
+  padding: 12px 20px;
+}
+.searchRows {
+  max-height: 65vh;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+.searchPaper {
+  display: flex;
+  gap: 11px;
+  align-items: flex-start;
+  padding: 18px 22px;
+  border-bottom: 1px solid var(--line);
+}
+.searchPaper:last-child {
+  border-bottom: 0;
+}
+.searchPaper:has(input:checked) {
+  box-shadow: inset 3px 0 var(--t);
+}
+.searchPaper input {
+  cursor: pointer;
+  margin-top: 4px;
+}
+.searchInfo {
+  min-width: 0;
+  flex: 1;
+}
+.searchInfo h3 {
+  margin-top: 7px;
+  letter-spacing: 0.05px;
+  line-height: 1.55;
+}
+.searchInfo p {
+  margin: 3px 0;
+}
+.searchInfo .row {
+  gap: 7px;
+}
+.searchInfo details {
+  margin-top: 6px;
+}
+.searchInfo details .text {
+  margin: 8px 0;
+  padding: 10px 14px;
+  max-height: 210px;
+  overflow: auto;
+  background: #f5f9fa;
+  border-radius: 7px;
+  line-height: 1.85;
+}
+.searchInfo details:not([open]) {
+  display: inline-block;
+  margin-right: 10px;
+}
+.searchInfo details[open] + .noAbstract {
+  display: none;
+}
+.searchInfo small + details {
+  display: block;
+}
+.searchInfo > small:not(.noAbstract) {
+  display: block;
+}
+@media (max-width: 960px) {
+  .searchLine {
+    grid-template-columns: 1fr 110px max-content;
+  }
+  .searchLine #source {
+    grid-column: span 2;
+  }
+  .searchLine #query {
+    grid-column: span 2;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .searchProgress {
+    animation: none;
+  }
+}

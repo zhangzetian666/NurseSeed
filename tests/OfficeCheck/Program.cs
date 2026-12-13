@@ -19,13 +19,21 @@ foreach (var file in docs)
     if (!doc.MainDocumentPart.Document.InnerText.Contains("护研智核")) throw new Exception("Missing document marking");
 }
 var decks = Directory.GetFiles(path, "*.pptx"); if (decks.Length < 2) throw new Exception("Missing PPTX");
+bool hasEditableChart = false;
 foreach (var file in decks) using (var deck = PresentationDocument.Open(file, false))
 {
     Validate(deck);
     var slides = deck.PresentationPart.SlideParts.ToArray();
+    if (deck.PresentationPart.NotesMasterPart?.ThemePart?.Uri == deck.PresentationPart.SlideMasterParts.First().ThemePart?.Uri)
+        throw new Exception("Notes and slide themes must be separate for PowerPoint");
+    hasEditableChart |= slides.Any(s => s.ChartParts.Any(c => c.EmbeddedPackagePart != null));
+    if (slides.Length == 14 && (!slides.Any(s => s.Slide.Descendants<DocumentFormat.OpenXml.Drawing.Table>().Any())
+        || !slides.Any(s => s.Slide.Descendants<DocumentFormat.OpenXml.Drawing.HyperlinkOnClick>().Any())))
+        throw new Exception("Missing table or slide links");
     if (!slides.Any(s => s.ImageParts.Any()) || slides.Length < 7 || slides.Any(s => !s.Slide.InnerText.Contains("护研智核") || s.NotesSlidePart == null)) throw new Exception("Missing PPTX content");
     Console.WriteLine($"{slides.Length} editable slides with notes, {docs.Length} documents validated");
 }
+if (!hasEditableChart) throw new Exception("Missing editable chart with embedded data");
 using (var zip = ZipFile.OpenRead(Path.Combine(path, "科研成果包.zip")))
 {
     int n = 0;

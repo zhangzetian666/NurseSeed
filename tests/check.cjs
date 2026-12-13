@@ -22,7 +22,11 @@ for (let file of [
   'imports',
   'data',
   'templates',
+  'deck-credits',
+  'deck-content',
+  'deck-figures',
   'deck-render',
+  'search',
 ])
   vm.runInContext(fs.readFileSync('src/ui/' + file + '.js', 'utf8'), env, { filename: file });
 const run = (code) => vm.runInContext(code, env);
@@ -45,6 +49,24 @@ const {
   '({parseReferences,mergePapers,readModelDeck,scan,analyze,pareto,gantt,deckTemplates,makeDeck,slideScene,deckDesign,slideHtml,glossary,csvText})',
 );
 assert.ok(Object.keys(glossary).length >= 200);
+const { searchParams, searchScope, projectMatches } = run('({searchParams, searchScope, projectMatches})');
+assert.deepEqual([...searchScope('住院患者跌倒', 'auto', 'title')], ['OpenAlex', 'Crossref']);
+assert.deepEqual(
+  [...searchScope('pressure injury', 'auto', 'title')],
+  ['PubMed', 'Europe PMC', 'Crossref'],
+);
+assert.equal(searchParams('作者：李小妹', 'auto', 'any').field, 'author');
+assert.equal(searchParams('title: Pressure injury', 'auto', 'any').field, 'title');
+assert.equal(searchParams('https://doi.org/10.1000/a%2Fb', 'auto', 'any').query, '10.1000/a/b');
+assert.throws(() => searchParams('https://example.org/publication', 'auto', 'any'));
+assert.throws(() => searchParams('10.1234', 'auto', 'doi'));
+const imported = { source: '万方、知网', title: '护理教学方法', authors: '模拟作者', doi: '10.1000/ABC' };
+assert.equal(searchScope('模拟作者', '知网', 'author').length, 0);
+assert.ok(projectMatches(imported, searchParams('模拟', '万方', 'author')));
+assert.ok(projectMatches(imported, searchParams('护理教', '知网', 'title')));
+assert.ok(projectMatches(imported, searchParams('10.1000/abc', '项目题录', 'any')));
+assert.ok(!projectMatches(imported, searchParams('模拟', '知网', 'title')));
+assert.ok(!projectMatches(imported, searchParams('模拟', '维普网', 'author')));
 const samples = [
   [
     '万方',
@@ -144,12 +166,14 @@ let n = 0;
 for (const t of deckTemplates) {
   let design = deckDesign(t);
   let slides = makeDeck(t, t.name, false);
-  assert.equal(slides.length, 8);
+  assert.equal(slides.length, 14);
   for (let [i, s] of slides.entries()) {
     n++;
     assert.ok(s.n && s.t && s.b);
     assert.doesNotMatch(s.b, /undefined|\[object Object\]/);
-    const parts = slideScene(s, i, 8, design);
+    const parts = slideScene(s, i, slides.length, { ...design, slides });
+    if (s.kind && !['cover', 'divider', 'closing'].includes(s.kind))
+      assert.ok(run('deckFits')(s.kind, run('splitDeckRows')(s.b)), t.id + ' ' + s.t + ' ' + s.kind);
     for (const { x, y, w, h } of parts)
       assert.ok(
         x >= 0 && y >= 0 && w > 0 && h > 0 && x + w <= 1280.001 && y + h <= 720.001,

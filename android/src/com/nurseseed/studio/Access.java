@@ -1,0 +1,103 @@
+package com.nurseseed.studio;
+
+import android.content.Context;
+import android.os.SystemClock;
+import org.json.JSONObject;
+import java.io.*;
+import java.net.URL;
+import java.net.HttpURLConnection;
+import java.net.Proxy;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.UUID;
+
+final class Access {
+    private final Vault vault;
+    private final Context context;
+    private String space = "";
+    private long checked;
+
+    Access(Context context, Vault vault) { this.context=context; this.vault=vault; }
+
+    synchronized String account() throws Exception {
+        if (space.isEmpty() || SystemClock.elapsedRealtime() - checked >= 90000)
+            throw new Exception("请先登录或重新连接授权服务。");
+        return space;
+    }
+    private static String read(InputStream stream) throws IOException {
+        if(stream==null) throw new IOException();
+        try(InputStream in=stream; ByteArrayOutputStream out=new ByteArrayOutputStream()) {
+            byte[] block=new byte[2048];
+            for(int n;(n=in.read(block))!=-1;) {
+                if(out.size()+n>16384)throw new IOException();
+                out.write(block,0,n);
+            }
+            return out.toString("UTF-8").trim();
+        }
+    }
+    synchronized JSONObject run(String op, JSONObject args) throws Exception {
+        boolean login = op.equals("login");
+        JSONObject deny = new JSONObject().put("authenticated",false);
+        String token = login ? "" : vault.get("session");
+        if(op.equals("logout")) { space=""; vault.put("session",""); }
+        if (!login && token.isEmpty()) return deny;
+        String id = vault.get("device");
+        if(id.isEmpty()) {
+            id = UUID.randomUUID().toString().replace("-","");
+            vault.put("device", id);
+        }
+        String origin = read(context.getAssets().open("auth.txt"));
+        if (BuildMode.LOCAL_DEMO ? !origin.equals("http://127.0.0.1:18787")
+                : !origin.matches("https://[a-z0-9.-]+(:[0-9]{1,5})?")) throw new Exception("尚未配置授权服务。");
+        JSONObject data = new JSONObject().put("deviceId",id);
+        if (login) {
+            String phone = args.optString("phone"), code = args.optString("code");
+            if (!phone.matches("1[3-9][0-9]{9}") || !code.matches("[0-9]{8}")) throw new Exception("请核对手机号和 8 位登录码。");
+            data.put("phone",phone).put("code",code).put("platform","android")
+                .put("deviceName","Android · " + id.substring(0,6));
+        }
+
+        URL url = new URL(origin+"/api/"+op);
+        HttpURLConnection conn = (HttpURLConnection)(BuildMode.LOCAL_DEMO
+            ? url.openConnection(Proxy.NO_PROXY) : url.openConnection());
+        int status;
+        JSONObject result;
+        try {
+            conn.setConnectTimeout(10000);
+            conn.setReadTimeout(13000);
+            conn.setInstanceFollowRedirects(false);
+            conn.setUseCaches(false);
+            conn.setRequestMethod("POST");
+            conn.setDoOutput(true);
+            conn.setRequestProperty("Content-Type","application/json");
+            if(!login) conn.setRequestProperty("Authorization","Bearer "+token);
+            try(OutputStream out = conn.getOutputStream()) { out.write(data.toString().getBytes(StandardCharsets.UTF_8)); }
+            status = conn.getResponseCode();
+            if(op.equals("logout")) return deny;
+            if(!login && (status==401 || status==403)) {
+                space=""; vault.put("session",""); return deny;
+            }
+            result = new JSONObject(read(status==200 ? conn.getInputStream() : conn.getErrorStream()));
+        } catch(IOException | org.json.JSONException e) {
+            throw new Exception("无法连接授权服务器，请检查网络或联系管理员。");
+        } finally { conn.disconnect(); }
+        if(status!=200)throw new Exception(result.optString("error","请稍后重试。"));
+        String number = result.optString("phone");
+        if(!number.matches("1[3-9][0-9]{9}"))throw new Exception("授权服务返回无效账号。");
+        if(login) {
+            String secret = result.optString("token");
+            if(secret.length()<32 || !number.equals(args.getString("phone")))throw new Exception("授权服务返回无效会话。");
+            vault.put("session",secret);
+        }
+        byte[] digest = MessageDigest.getInstance("SHA-256").digest((id+number).getBytes(StandardCharsets.UTF_8));
+        StringBuilder suffix = new StringBuilder();
+        for(int i=0;i<16;i++)suffix.append(String.format(java.util.Locale.ROOT,"%02x",digest[i]));
+        if (!login && !space.isEmpty() && !space.equals(suffix.toString())) {
+            space = "";
+            return deny;
+        }
+        space = suffix.toString();
+        checked = SystemClock.elapsedRealtime();
+        return new JSONObject().put("authenticated",true).put("phone",number.substring(0,3)+"****"+number.substring(7));
+    }
+}

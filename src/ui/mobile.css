@@ -1,0 +1,867 @@
+/* Android WebView only. Leave the Windows app and print renderer untouched. */
+@media screen {
+  html.nurseMobile {
+    font-family: system-ui, 'Noto Sans CJK SC', sans-serif;
+    font-size: 14px;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+    --muted: #586f81;
+    --bg: #f3f7f8;
+  }
+  .nurseMobile body {
+    overscroll-behavior: none;
+  }
+  .nurseMobile #root {
+    height: 100vh;
+    height: 100dvh;
+  }
+  .nurseMobile #frame {
+    overflow: hidden;
+  }
+  .nurseMobile #bar {
+    padding: env(safe-area-inset-top) max(10px, env(safe-area-inset-right)) 0
+      max(5px, env(safe-area-inset-left));
+    height: calc(54px + env(safe-area-inset-top));
+    gap: 4px;
+  }
+  .nurseMobile #bar .row {
+    gap: 4px;
+    flex-wrap: nowrap;
+  }
+  .nurseMobile #bar .divider,
+  .nurseMobile #bar [data-a='profile'] svg,
+  .nurseMobile #bar .sideInfo {
+    display: none;
+  }
+  .nurseMobile #bar h2 {
+    font-size: 16px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .nurseMobile #bar [data-a='switcher'] {
+    margin-left: 3px;
+    flex: 1;
+    min-width: 0;
+    max-width: 58% !important;
+    font-size: 12px;
+    gap: 3px;
+    justify-content: flex-start;
+  }
+  .nurseMobile #bar [data-a='switcher'] svg {
+    width: 15px;
+  }
+  .nurseMobile #bar:has([data-a='switcher']) .tag {
+    display: none;
+  }
+  .nurseMobile #bar .avatar {
+    height: 33px;
+    width: 33px;
+  }
+  .nurseMobile #bar .tag {
+    font-size: 11px;
+    padding: 2px 7px;
+  }
+  .nurseMobile #bar button,
+  .nurseMobile #mobileClose,
+  .nurseMobile .plain {
+    min-height: 42px;
+    min-width: 42px;
+  }
+  .nurseMobile #mobileMenu svg {
+    width: 23px;
+    height: 23px;
+  }
+  .nurseMobile #mobileClose {
+    margin-left: auto;
+  }
+  .nurseMobile #mobileShade {
+    position: fixed;
+    inset: 0;
+    background: #102c4080;
+    z-index: 35;
+    touch-action: none;
+  }
+  .nurseMobile #mobileShade[hidden] {
+    display: none;
+  }
+  .nurseMobile #side {
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: min(82vw, 304px);
+    padding: env(safe-area-inset-top) 13px max(12px, env(safe-area-inset-bottom))
+      max(13px, env(safe-area-inset-left));
+    visibility: hidden;
+    transform: translateX(-100%);
+    transition:
+      transform 0.18s,
+      visibility 0.18s;
+    z-index: 40;
+    overscroll-behavior: contain;
+  }
+  .nurseMobile.drawerOpen #side {
+    visibility: visible;
+    transform: none;
+  }
+  .nurseMobile #side .brand {
+    height: 68px;
+    gap: 10px;
+  }
+  .nurseMobile #side .brand div,
+  .nurseMobile #side .navhead {
+    display: block;
+  }
+  .nurseMobile #side .navhead {
+    margin: 13px 12px 5px;
+    color: var(--muted);
+  }
+  .nurseMobile #side .nav {
+    font-size: 15px;
+    min-height: 46px;
+    gap: 15px;
+    padding-left: 13px;
+    margin: 1px 0;
+  }
+  .nurseMobile #side .foot {
+    margin-top: 8px;
+  }
+  .nurseMobile main {
+    overscroll-behavior: contain;
+    scroll-padding-block: 15px;
+    overflow-y: auto;
+  }
+  .nurseMobile #view {
+    padding: 14px max(14px, env(safe-area-inset-right)) 24px max(14px, env(safe-area-inset-left));
+    overflow-wrap: anywhere;
+  }
+  .nurseMobile #mobileTabs {
+    display: flex;
+    background: white;
+    border-top: 1px solid var(--line);
+    padding: 4px env(safe-area-inset-right) max(5px, env(safe-area-inset-bottom)) env(safe-area-inset-left);
+    flex: none;
+    box-shadow: 0 -4px 12px #12385004;
+  }
+  .nurseMobile .mobileTab {
+    flex: 1;
+    flex-direction: column;
+    gap: 3px;
+    min-height: 48px;
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.35;
+  }
+  .nurseMobile .mobileTab svg {
+    width: 21px;
+    height: 21px;
+  }
+  .nurseMobile .mobileTab[aria-current] {
+    color: var(--t-dark);
+    font-weight: 700;
+  }
+  .nurseMobile .mobileTab[aria-current] svg {
+    stroke-width: 2.5;
+  }
+  .nurseMobile #toast {
+    bottom: 80px;
+    max-width: 92vw;
+    width: max-content;
+    overflow-wrap: anywhere;
+  }
+  .nurseMobile h1 {
+    font-size: 21px;
+  }
+  .nurseMobile h2 {
+    font-size: 17px;
+  }
+  .nurseMobile h3 {
+    font-size: 15px;
+  }
+  .nurseMobile .headline {
+    margin-bottom: 14px;
+    gap: 10px;
+  }
+  .nurseMobile .headline p {
+    margin: 3px 0 0;
+    font-size: 13px;
+  }
+  .nurseMobile .headline > .row {
+    gap: 6px;
+  }
+  .nurseMobile .stack,
+  .nurseMobile .projects,
+  .nurseMobile .trio,
+  .nurseMobile .duo,
+  .nurseMobile .grid {
+    gap: 12px;
+    min-width: 0;
+  }
+  .nurseMobile .trio,
+  .nurseMobile .projects,
+  .nurseMobile .duo,
+  .nurseMobile .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .nurseMobile .quad,
+  .nurseMobile .chartStats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+  }
+  .nurseMobile .card,
+  .nurseMobile .wizard > .card {
+    border-radius: 14px;
+    padding: 14px;
+  }
+  .nurseMobile .between,
+  .nurseMobile .end,
+  .nurseMobile .row {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .nurseMobile .between > *,
+  .nurseMobile .end > *,
+  .nurseMobile .row > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .nurseMobile .end:empty,
+  .nurseMobile #modalError:empty {
+    display: none;
+  }
+  .nurseMobile .tag {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .nurseMobile input:not([type='radio'], [type='checkbox']),
+  .nurseMobile textarea,
+  .nurseMobile select,
+  .nurseMobile select.compact {
+    font-size: 15px;
+    line-height: 1.55;
+    padding: 9px 10px;
+    min-height: 44px;
+    max-width: 100%;
+  }
+  .nurseMobile textarea {
+    max-height: 54vh;
+  }
+  .nurseMobile input:is([type='checkbox'], [type='radio']) {
+    width: 20px;
+    height: 20px;
+  }
+  .nurseMobile .check {
+    min-height: 44px;
+  }
+  .nurseMobile button {
+    max-width: 100%;
+    touch-action: manipulation;
+  }
+  .nurseMobile :is(.btn, .primary, .soft, .danger, .chip) {
+    padding: 9px 11px;
+    min-height: 42px;
+    gap: 5px;
+    font-size: 13px;
+    white-space: normal;
+  }
+  .nurseMobile .link {
+    min-height: 36px;
+    font-size: 13px;
+    white-space: normal;
+  }
+  .nurseMobile .chip {
+    font-size: 13px;
+    min-height: 38px;
+    padding: 8px 11px;
+  }
+  .nurseMobile .pillset {
+    gap: 7px;
+    min-width: 0;
+  }
+  .nurseMobile .pillset .chip,
+  .nurseMobile .pillset .btn {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+  .nurseMobile .callout {
+    padding: 11px;
+    font-size: 13px;
+  }
+  .nurseMobile .scroll,
+  .nurseMobile .chart {
+    min-width: 0;
+    max-width: 100%;
+    overflow: auto;
+    scrollbar-width: thin;
+  }
+  .nurseMobile .scroll table {
+    min-width: 100%;
+    width: max-content;
+    max-width: 1000px;
+  }
+  .nurseMobile .scroll td,
+  .nurseMobile .scroll th {
+    padding: 9px;
+    min-width: 80px;
+    max-width: 230px;
+  }
+  .nurseMobile .chart svg {
+    max-width: none;
+    min-width: 100%;
+    width: 540px;
+  }
+  .nurseMobile .chartStats > div {
+    overflow-wrap: anywhere;
+  }
+  .nurseMobile .number {
+    font-size: 22px;
+  }
+  .nurseMobile .projectRow {
+    gap: 8px;
+    white-space: normal;
+    min-height: 54px;
+  }
+  .nurseMobile .projectRow .badge {
+    width: 35px;
+    height: 35px;
+  }
+  .nurseMobile .score {
+    display: none;
+  }
+  .nurseMobile .glow {
+    padding: 12px !important;
+  }
+  .nurseMobile .wizard h2 {
+    font-size: 18px;
+  }
+  .nurseMobile .steps {
+    gap: 3px;
+    margin: 6px 0 12px;
+    justify-content: space-between;
+  }
+  .nurseMobile .steps button {
+    font-size: 0;
+    min-width: 32px;
+    min-height: 39px;
+    gap: 0;
+  }
+  .nurseMobile .steps b {
+    display: grid;
+    font-size: 13px;
+    width: 27px;
+    height: 27px;
+  }
+  .nurseMobile .wizard .option {
+    padding: 12px;
+    gap: 12px;
+  }
+  .nurseMobile .wizard .buttons {
+    padding-top: 12px;
+    margin-top: 16px;
+  }
+  .nurseMobile .hubHero {
+    padding: 19px 16px 16px;
+    border-radius: 17px;
+  }
+  .nurseMobile .hubHero h1 {
+    font-size: 22px;
+    margin: 0;
+  }
+  .nurseMobile .hubHero .eyebrow {
+    font-size: 10px;
+    margin-bottom: 5px;
+    letter-spacing: 0.7px;
+  }
+  .nurseMobile .hubHero .eyebrow svg {
+    width: 14px;
+    height: 14px;
+  }
+  .nurseMobile .hubHero p {
+    font-size: 12px;
+    margin: 5px 0 15px;
+  }
+  .nurseMobile .hubHero img {
+    display: block;
+    position: absolute;
+    right: -6px;
+    top: -1px;
+    width: 34%;
+    height: 88px;
+    opacity: 0.85;
+  }
+  .nurseMobile .hubHero :is(.btn, .primary) {
+    min-height: 41px;
+    padding: 8px 11px;
+  }
+  .nurseMobile .sectionTitle {
+    margin: 17px 0 9px;
+  }
+  .nurseMobile .resourceCards {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+  }
+  .nurseMobile .resource.card,
+  .nurseMobile .deckTile.card {
+    padding: 0;
+  }
+  .nurseMobile .resourceOpen {
+    flex-direction: row;
+    text-align: left;
+    gap: 13px;
+    padding: 12px 48px 12px 12px;
+  }
+  .nurseMobile .resourceOpen h3 {
+    font-size: 15px;
+    margin: 0;
+  }
+  .nurseMobile .resourceOpen small {
+    font-size: 12px;
+    margin: 3px 0 0;
+    line-height: 1.5;
+  }
+  .nurseMobile .resourceOpen .tag {
+    margin-top: 5px;
+    font-size: 10px;
+  }
+  .nurseMobile .resource .saveStar {
+    right: 4px;
+    top: calc(50% - 21px);
+  }
+  .nurseMobile .qrThumb {
+    width: 58px;
+  }
+  .nurseMobile .externalNote {
+    padding: 8px 10px;
+    font-size: 11px;
+  }
+  .nurseMobile[data-mobile-page='home'] .grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    background: white;
+    border-radius: 14px;
+    border: 1px solid var(--line);
+    padding: 12px 4px;
+    gap: 0;
+  }
+  .nurseMobile[data-mobile-page='home'] .task {
+    padding: 0;
+    gap: 6px;
+    border: 0;
+    box-shadow: none;
+    align-items: center;
+    text-align: center;
+  }
+  .nurseMobile[data-mobile-page='home'] .task h3 {
+    font-size: 11px;
+    font-weight: 550;
+    white-space: nowrap;
+    margin: 0;
+  }
+  .nurseMobile[data-mobile-page='home'] .task small,
+  .nurseMobile[data-mobile-page='home'] .task .corner {
+    display: none;
+  }
+  .nurseMobile[data-mobile-page='home'] .projects {
+    margin-top: 16px !important;
+  }
+  .nurseMobile[data-mobile-page='tools'] .trio {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .nurseMobile .deckGrid {
+    grid-template-columns: repeat(auto-fit, minmax(min(270px, 100%), 1fr));
+    gap: 14px;
+  }
+  .nurseMobile .deckSearch {
+    max-width: none;
+  }
+  .nurseMobile[data-mobile-page='gallery'] .headline p,
+  .nurseMobile .previewControls b {
+    white-space: pre-line;
+    text-wrap: balance;
+  }
+  .nurseMobile .deckFilter {
+    margin-bottom: 10px;
+  }
+  .nurseMobile .deckFilter.pillset,
+  .nurseMobile .pillset:has([data-a='slide']),
+  .nurseMobile .pillset:has([data-a='buddyType']) {
+    display: flex;
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding: 2px 0 5px;
+    scroll-snap-type: x proximity;
+  }
+  .nurseMobile
+    :is(.deckFilter.pillset, .pillset:has([data-a='slide']), .pillset:has([data-a='buddyType']))
+    button {
+    flex: none;
+    white-space: nowrap;
+    scroll-snap-align: start;
+  }
+  .nurseMobile .pillset [data-a='slide'] {
+    min-width: 41px;
+  }
+  .nurseMobile .deckInfo strong:first-child {
+    font-size: 15px;
+  }
+  .nurseMobile .deckInfo {
+    padding: 13px 52px 13px 13px;
+    gap: 6px;
+  }
+  .nurseMobile .deckTile .saveStar {
+    top: auto;
+    right: 4px;
+    bottom: 12px;
+    box-shadow: none;
+  }
+  .nurseMobile #modal,
+  .nurseMobile #modal:has(#slideBrowser) {
+    padding: 15px;
+    border-radius: 19px;
+    width: calc(100vw - 20px);
+    max-width: calc(100vw - 20px);
+    max-height: calc(100vh - 26px);
+    max-height: calc(100dvh - 26px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    overflow: auto;
+    overscroll-behavior: contain;
+    overflow-wrap: anywhere;
+  }
+  .nurseMobile #modal > .strip,
+  .nurseMobile #modal:has(#slideBrowser) > .strip {
+    position: sticky;
+    top: -15px;
+    background: white;
+    z-index: 5;
+    margin: -15px -15px 13px;
+    padding: 8px 8px 8px 15px;
+    flex-wrap: nowrap;
+  }
+  .nurseMobile #modal > .strip h2 {
+    font-size: 16px;
+    line-height: 1.4;
+  }
+  .nurseMobile #modal > .strip button {
+    flex: none;
+  }
+  .nurseMobile #modal > .end {
+    position: sticky;
+    bottom: -15px;
+    margin: 12px -15px -15px;
+    padding: 12px 15px;
+    background: white;
+    border-top: 1px solid var(--line);
+    z-index: 3;
+  }
+  .nurseMobile .qrDetail img {
+    max-width: 100%;
+  }
+  .nurseMobile .deckBrowserLayout {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+  .nurseMobile .deckBrowserLayout #slideBrowser {
+    width: 100%;
+    min-width: 0;
+  }
+  .nurseMobile .deckBrowserLayout > .stack {
+    gap: 9px;
+    min-width: 0;
+  }
+  .nurseMobile .previewControls {
+    padding: 9px 0;
+    gap: 6px;
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr) max-content;
+    text-align: center;
+  }
+  .nurseMobile .previewControls .chip {
+    padding: 7px;
+  }
+  .nurseMobile .previewControls b {
+    font-size: 12px;
+  }
+  .nurseMobile #modal:has(#slideBrowser) .film {
+    display: flex;
+    overflow: auto;
+    gap: 7px;
+    padding-bottom: 6px;
+    scroll-snap-type: x proximity;
+  }
+  .nurseMobile .film button {
+    width: 88px;
+    flex: none;
+    scroll-snap-align: center;
+  }
+  .nurseMobile #bigSlide,
+  .nurseMobile #liveDeck {
+    position: relative;
+  }
+  .nurseMobile .mobileZoom {
+    position: absolute;
+    bottom: 4px;
+    right: 4px;
+    background: #ffffffec;
+    box-shadow: 0 1px 9px #163e5330;
+    border-radius: 10px;
+    color: #14536b;
+    width: 36px;
+    height: 36px;
+  }
+  .nurseMobile .slideWorkspace {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .nurseMobile .slideWorkspace > .stack:last-child {
+    order: -1;
+  }
+  .nurseMobile #mobileReader {
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    max-height: 100%;
+    max-width: 100%;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+      env(safe-area-inset-left);
+    background: #142536;
+    color: white;
+    border: none;
+    margin: 0;
+  }
+  .nurseMobile #mobileReader[open] {
+    display: flex;
+    flex-direction: column;
+  }
+  .nurseMobile #mobileReader :is(header, footer) {
+    min-height: 58px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 16px;
+    flex: none;
+  }
+  .nurseMobile #mobileReader button {
+    color: white;
+    min-width: 46px;
+    min-height: 44px;
+  }
+  .nurseMobile .readerPan {
+    width: 100%;
+    overflow: auto;
+    margin: auto;
+    overscroll-behavior: contain;
+  }
+  .nurseMobile .readerPan .scene {
+    pointer-events: none;
+  }
+  .nurseMobile .literatureSearch {
+    gap: 9px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .nurseMobile .searchLine {
+    grid-template-columns: minmax(0, 1fr) 94px;
+    gap: 8px;
+  }
+  .nurseMobile .searchLine #source,
+  .nurseMobile .searchLine #query {
+    grid-column: span 1;
+  }
+  .nurseMobile .literatureSearch > .between > .row {
+    gap: 4px 12px;
+  }
+  .nurseMobile .literatureSearch > .between > .row > span {
+    width: 100%;
+    font-size: 11px;
+  }
+  .nurseMobile .literatureSearch .link {
+    min-height: 30px;
+  }
+  .nurseMobile .searchAdvanced b {
+    min-width: 75px;
+  }
+  .nurseMobile .searchAdvanced summary,
+  .nurseMobile .searchInfo summary {
+    padding: 5px 0;
+  }
+  .nurseMobile .searchTools {
+    padding: 9px 10px;
+    gap: 4px;
+  }
+  .nurseMobile .searchTools > .row {
+    gap: 8px;
+  }
+  .nurseMobile #searchKeep {
+    padding: 7px;
+  }
+  .nurseMobile .searchRows {
+    max-height: 74vh;
+  }
+  .nurseMobile .searchPaper {
+    padding: 14px 10px;
+    gap: 8px;
+  }
+  .nurseMobile .searchPaper input {
+    margin: 2px 0 0;
+  }
+  .nurseMobile .searchInfo details .text {
+    max-height: none;
+  }
+  .nurseMobile .searchInfo .row {
+    gap: 5px;
+  }
+  .nurseMobile .searchInfo h3 {
+    font-size: 15px;
+  }
+  .nurseMobile[data-mobile-page='lit'] .headline > .row,
+  .nurseMobile[data-mobile-page='ppt'] .headline > .row {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .nurseMobile[data-mobile-page='lit'] .headline > .row button,
+  .nurseMobile[data-mobile-page='ppt'] .headline > .row button {
+    padding: 8px;
+  }
+  .nurseMobile ::-webkit-scrollbar {
+    width: 3px;
+    height: 3px;
+  }
+}
+@media screen and (min-width: 650px) {
+  .nurseMobile .resourceCards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .nurseMobile .resourceOpen {
+    flex-direction: column;
+    padding: 14px 20px;
+    text-align: center;
+  }
+  .nurseMobile .resource .saveStar {
+    top: 2px;
+  }
+  .nurseMobile .duo,
+  .nurseMobile .trio {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .nurseMobile .searchLine {
+    grid-template-columns: 159px 85px minmax(0, 1fr) max-content;
+  }
+  .nurseMobile .hubHero img {
+    width: 34%;
+    height: 94%;
+    right: 1%;
+  }
+  .nurseMobile .deckBrowserLayout {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+  .nurseMobile #modal:has(#slideBrowser) {
+    width: min(95vw, 1150px);
+  }
+}
+@media screen and (max-height: 500px) {
+  .nurseMobile #bar {
+    height: 46px;
+  }
+  .nurseMobile #mobileTabs {
+    display: none;
+  }
+}
+@media screen and (prefers-reduced-motion: reduce) {
+  .nurseMobile #side {
+    transition: none;
+  }
+}
+@media screen {
+  .nurseMobile #mobileReader small {
+    color: #b4dfeb;
+  }
+  .nurseMobile[data-mobile-page='lit'] .headline {
+    gap: 4px;
+  }
+  .nurseMobile[data-mobile-page='lit'] .headline h1 {
+    font-size: 18px;
+  }
+  .nurseMobile[data-mobile-page='lit'] .headline p {
+    display: none;
+  }
+  .nurseMobile[data-mobile-page='lit'] .headline > .row {
+    display: flex;
+    width: auto;
+    gap: 8px;
+  }
+  .nurseMobile[data-mobile-page='lit'] .headline > .row button {
+    padding: 7px 12px;
+  }
+  .nurseMobile .mobileTools {
+    position: relative;
+  }
+  .nurseMobile .mobileTools summary {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 42px;
+    border-radius: 9px;
+    background: var(--pale);
+    color: var(--t-dark);
+    padding: 7px 14px;
+    font-size: 13px;
+  }
+  .nurseMobile .mobileTools summary::after {
+    content: '⌄';
+    margin-left: 6px;
+    position: relative;
+    top: -2px;
+  }
+  .nurseMobile .mobileTools div {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 5px);
+    width: 155px;
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    display: grid;
+    gap: 6px;
+    background: white;
+    z-index: 4;
+    box-shadow: 0 12px 24px #14335320;
+  }
+  .nurseMobile .searchList.card {
+    padding: 0;
+  }
+  .nurseMobile .literatureSearch {
+    padding: 11px;
+    gap: 8px;
+  }
+  .nurseMobile .searchAdvanced {
+    padding-top: 3px;
+  }
+  .nurseMobile .searchAdvanced > .row > span.small {
+    flex-basis: 100%;
+  }
+  .nurseMobile .literatureSearch > .between h3 {
+    font-size: 14px;
+  }
+  .nurseMobile .resourceOpen .tag {
+    margin-top: 4px;
+  }
+  .nurseMobile .resourceOpen {
+    padding-block: 10px;
+  }
+  .nurseMobile .resourceOpen .green,
+  .nurseMobile .resourceOpen .blue {
+    display: none;
+  }
+  .nurseMobile #bar [data-a='profile'] {
+    display: flex;
+  }
+  .nurseMobile .chart::before {
+    content: '左右滑动查看图表';
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .nurseMobile[data-mobile-page='home'] .sectionTitle {
+    margin: 11px 0 7px;
+  }
+}

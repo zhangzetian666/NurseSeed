@@ -574,3 +574,56 @@
   margin-bottom: 12px;
   padding-bottom: 10px;
 }
+.scene > img {
+  position: absolute;
+  display: block;
+  object-fit: cover;
+  max-width: none;
+}
+.scene .deckCell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 0 1cqw;
+  line-height: 1.25;
+  border-bottom: 0.08cqw solid #cadce7;
+  overflow: hidden;
+}
+.scene .slideJump {
+  cursor: pointer;
+}
+.scene .slideJump:hover {
+  box-shadow: inset 0 0 0 0.15cqw #299bcd;
+}
+.film button .scene {
+  pointer-events: none;
+}
+#modal:has(#slideBrowser) .film {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+}
+#modal:has(#slideBrowser) {
+  width: min(94vw, 134vh, 1280px);
+}
+.slideWorkspace {
+  display: grid;
+  grid-template-columns: minmax(300px, 2fr) minmax(0, 3fr);
+  align-items: start;
+  gap: 22px;
+}
+#deckHint {
+  line-height: 1.5;
+}
+.slideWorkspace textarea {
+  font-size: 14px;
+  line-height: 1.55;
+}
+.slideWorkspace select {
+  max-width: 100%;
+}
+@media (max-width: 1020px) {
+  .slideWorkspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

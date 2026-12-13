@@ -1,0 +1,50 @@
+*{box-sizing:border-box}
+body{margin:0;background:#f3f7f7;color:#183544;font:15px/1.65 system-ui,"Microsoft YaHei",sans-serif}
+.wrap{max-width:1030px;margin:auto;width:92%}
+header{background:#12374a;color:white;padding:15px 0;margin-bottom:34px}
+a{color:#006f65;font-weight:600;text-decoration:none}
+.brand{color:white;font-size:19px;display:flex;align-items:center;gap:10px}
+.brand b{background:#077d70;color:white;font-size:24px;text-align:center;width:34px;line-height:34px;border-radius:9px}
+.brand span{font-size:14px;font-weight:400;color:#bfd9df;border-left:1px solid #59808e;padding-left:13px}
+h1{font-size:26px;margin:0}
+p,small{color:#536b78}
+small{font-size:14px}
+p{margin:8px 0 18px}
+.bar,.row,.code{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.bar,.code{justify-content:space-between}
+.sheet{border:1px solid #d7e5e6;padding:22px 24px;border-radius:14px;background:white;margin:0 0 18px}
+.notice{padding:12px 16px;background:#def5ee;color:#145944;border-left:3px solid #087765}
+.signin{margin:10vh auto;max-width:440px;padding:36px}
+.signin small{color:#00796b;font-weight:700;letter-spacing:.14em}
+.signin input,.signin button{display:block;width:100%;margin:8px 0 18px}
+button,input{font:inherit;border:1px solid #bfd3d5;border-radius:7px;padding:8px 14px;max-width:100%;background:white;color:#264554}
+button{cursor:pointer;font-weight:600}
+button:hover{border-color:#036c62;background:#eaf9f5}
+input[type=tel]{min-width:min(290px,100%);flex:1}
+.primary{background:#007667;color:white;border-color:#007667}
+.primary:hover{background:#045d53}
+.exit{background:transparent;color:white;border-color:#6e919c;padding:5px 10px}
+.exit:hover{background:#23566b}
+.danger{color:#a6362c}
+.danger:hover{background:#fff3ec;border-color:#df928a}
+.label{display:inline-block;background:#ddf7ef;color:#056557;border-radius:20px;padding:3px 11px;font-size:13px}
+.off{background:#fbece7;color:#913020}
+strong{font-size:20px;font-variant-numeric:tabular-nums}
+.device{margin-top:17px;border-top:1px solid #e2ecef;padding-top:17px}
+.item{min-width:0;overflow-wrap:anywhere}
+.item small{display:flex;flex-wrap:wrap;column-gap:14px;margin-top:4px}
+.code{border-color:#178772}
+.code p{margin-bottom:0}
+output{font:700 30px/1.5 ui-monospace,monospace;color:#006e5d;letter-spacing:.12em}
+details{margin-top:12px}
+summary{cursor:pointer;color:#526a7a}
+nav{margin:16px 0 36px}
+@media(max-width:620px){
+  header{margin-bottom:20px}
+  .sheet{padding:16px}
+  .device{margin-top:12px;padding-top:12px}
+  .bar,.row{gap:8px}
+  .brand{gap:6px;font-size:16px}
+  .brand span{padding-left:8px}
+  button{font-size:14px;padding:7px 10px}
+}

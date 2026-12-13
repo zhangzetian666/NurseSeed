@@ -34,9 +34,9 @@ async function selfTest() {
   for (const t of deckTemplates) {
     let result = makeDeck(t, t.name, false);
     assert(
-      result.length === 8 &&
+      result.length === 14 &&
         result.every((s) => s.t && s.b && s.n) &&
-        slideScene(result[0], 0, 8, deckDesign(t)).some((x) => x.type === 'image'),
+        slideScene(result[0], 0, 14, deckDesign(t)).some((x) => x.type === 'image'),
       'template content',
     );
   }
@@ -46,10 +46,35 @@ async function selfTest() {
   actions.chooseDeck('deck-0-0');
   await snap('preview');
   actions.turnDeck('deck-0-0|1');
+  assert($('bigSlide').querySelectorAll('[data-jump]').length === 4, 'navigation links');
+  actions.turnDeck('deck-0-0|=6');
   await snap('inside');
   actions.useDeck('deck-0-0');
   p.topic += ' · 护理查房';
-  assert(p.slides.length === 8, 'template selection');
+  assert(p.slides.length === 14, 'template selection');
+  await actions.exportSlides();
+  await actions.coverPhoto();
+  assert(p.coverPhoto.startsWith('data:image/jpeg'), 'personal photo');
+  actions.resetCover();
+  actions.slide(6);
+  actions.saveSlide();
+  assert(p.slides[6].kind === 'table', 'editing preserves table');
+  go('gallery');
+  actions.chooseDeck('deck-5-0');
+  for (let [name, k] of [
+    ['fishbone', 6],
+    ['gantt', 9],
+    ['chart', 10],
+  ]) {
+    actions.turnDeck('deck-5-0|=' + k);
+    $('toast').className = '';
+    await snap(name);
+  }
+  actions.useDeck('deck-5-0');
+  await actions.exportSlides();
+  go('gallery');
+  actions.chooseDeck('deck-11-0');
+  actions.useDeck('deck-11-0');
   await actions.exportSlides();
   actions.startAI();
   $('userOutline').value = '质量改进 | 目标\n讨论 | 追踪';
@@ -109,7 +134,7 @@ async function selfTest() {
   go('lit');
   for (const db of Object.keys(cnSources)) {
     actions.cnPick(db);
-    await actions.cnVisit();
+
     actions.cnImport();
     await actions.refSelect();
     actions.cnRefSave();
@@ -118,6 +143,12 @@ async function selfTest() {
     p.papers.length === 1 && p.importDuplicates === 3 && p.papers[0].source.includes('中华医学会'),
     'Chinese reference import',
   );
+  $('source').value = '知网';
+  $('searchField').value = 'title';
+  $('query').value = '题录导入';
+  await actions.search();
+  assert($('searchResults').querySelectorAll('.searchPaper').length === 1, 'preview local');
+  actions.resetSearch();
   await log('Chinese references PASS');
   go('write');
   await actions.pack();
@@ -170,7 +201,30 @@ async function selfTest() {
     }
     go('lit');
     $('toast').className = '';
+    const searchUI = async (source, field, query) => {
+      $('source').value = source;
+      $('searchField').value = field;
+      $('query').value = query;
+      const n = p.papers.length;
+      await actions.search();
+      const list = $('searchResults').querySelectorAll('.searchPaper');
+      await log(source + ' ' + field + ' ' + query + ' preview ' + list.length);
+      assert(
+        list.length && n === p.papers.length,
+        'preview before selection ' + $('searchMsg').textContent,
+      );
+      assert(list[0].querySelector('details'), 'preview details');
+    };
+    await searchUI('auto', 'title', '住院患者跌倒');
     await snap('literature');
+    let beforeAdd = p.papers.length;
+    actions.keepSearch();
+    assert(p.papers.length === beforeAdd + 1, 'add one');
+    await searchUI('OpenAlex', 'author', '李小妹');
+    await searchUI('OpenAlex', 'any', 'https://doi.org/10.3760/cma.j.issn.1674-2907.2012.07.049');
+    assert($('searchResults').innerText.includes('预防住院患者跌倒'), 'Chinese DOI preview');
+    await snap('doi');
+    await searchUI('Europe PMC', 'title', 'pressure injury');
     let x = p.papers.find((x) => x.doi);
     if (x) {
       try {

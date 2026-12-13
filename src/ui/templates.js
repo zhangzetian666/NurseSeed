@@ -87,10 +87,10 @@ const deckSeries = [
     '护理部年度总结|病区月度例会|护士分层培训|科室工作计划|护理科研年报|教学工作总结|护理人才培养|优质护理服务|专科门诊建设|护理团队建设',
   ],
 ];
-const colorNames = ['松石绿', '藏蓝金', '靛蓝', '紫藤', '深海蓝', '珊瑚', '竹青', '可可', '湖蓝', '暮雪灰'];
+const colorNames = ['松石绿', '藏蓝金', '靛蓝', '紫藤', '院务蓝', '珊瑚', '竹青', '可可', '湖蓝', '暮雪灰'];
 palettes.push(
   ['583C75', 'A482C6', 'FAF6FF'],
-  ['123861', '20A0BD', 'F1F8FB'],
+  ['073F83', '127ADD', 'EBF5FF'],
   ['853F4D', 'DF7D76', 'FFF8F5'],
   ['2A5141', '76A369', 'F5FAF1'],
   ['663D30', 'CD9254', 'FFFAF2'],
@@ -98,18 +98,16 @@ palettes.push(
   ['384859', '7F93B3', 'F5F7FA'],
 );
 const deckTemplates = deckSeries.flatMap(([category, icon, titles, hints, topics], series) =>
-  topics
-    .split('|')
-    .map((name, index) => ({
-      name,
-      category,
-      icon,
-      series,
-      theme: (index + series * 3) % 10,
-      id: `deck-${series}-${index}`,
-      titles: titles.split('|'),
-      hints: hints.split('|'),
-    })),
+  topics.split('|').map((name, index) => ({
+    name,
+    category,
+    icon,
+    series,
+    theme: (index + [4, 0, 2, 1, 8, 4, 5, 6, 1, 0, 8, 4][series]) % 10,
+    id: `deck-${series}-${index}`,
+    titles: titles.split('|'),
+    hints: hints.split('|'),
+  })),
 );
 // Mix categories on the first screen so that every audience is represented.
 const topicOrder = (d) => Number(d.id.split('-').at(-1));
@@ -119,7 +117,7 @@ let category = '全部',
   templateQuery = '',
   shownDecks = 12;
 function templateCards(items) {
-  return `<div class="deckGrid">${items.map((x) => `<article class="deckTile card"><button class="deckOpen" ${act('chooseDeck', x.id)}>${slideHtml(makeDeck(x, x.name, false)[0], 0, 8, deckDesign(x))}<span class="deckInfo"><span class="grow"><strong>${x.name}</strong><small>${x.category}　·　8 页　·　含备注</small></span><strong class="price">${priceLabel()}</strong></span></button>${star(x.id, x.name)}</article>`).join('')}</div>`;
+  return `<div class="deckGrid">${items.map((x) => `<article class="deckTile card"><button class="deckOpen" ${act('chooseDeck', x.id)}>${slideHtml(makeDeck(x, x.name, false)[0], 0, 14, deckDesign(x))}<span class="deckInfo"><span class="grow"><strong>${x.name}</strong><small>${x.category}　·　14 页　·　含备注</small></span><strong class="price">${priceLabel()}</strong></span></button>${star(x.id, x.name)}</article>`).join('')}</div>`;
 }
 function galleryResults() {
   let matches = deckTemplates.filter(
@@ -159,146 +157,59 @@ actions.openGallery = () => {
   if (page === 'ppt') saveSlide();
   go('gallery');
 };
-// Three distinct prompts per page keep the eight-slide decks usable without invented case details.
-const slidePrompts = [
-  [
-    '本次查房聚焦「@」|哪些变化值得团队优先讨论？|复评时，怎样判断护理目标是否达成？',
-    '首次评估时的主要诉求和观察记录|情况发生变化时的观察与沟通|最近一次复评及尚未确认的信息',
-    '患者自述与照护需求|客观观察与评估工具|记录缺口及核实方式',
-    '首要问题对患者有何影响？|哪些记录支持当前判断？|还有哪些因素可能解释现象？',
-    '可引用的院内规范及版本|规范适用范围与个案差异|已实施措施和协作记录',
-    '核对目标与复评结果|讨论偏差和解释|明确跟进人和复评时间',
-  ],
-  [
-    '「@」有哪些值得分享的经验？|个案选择与教学价值|使用许可与隐私处理',
-    '就诊与照护背景|本人和照护者的优先诉求|可获得的支持及限制',
-    '最初的判断与依据|改变判断的新信息|团队达成的共识',
-    '从记录还原护理过程|梳理各岗位的协作节点|核对执行偏差和调整理由',
-    '患者报告的体验变化|可核实指标的前后对照|未能获得的随访资料',
-    '个案中的可借鉴经验|适用范围与局限|需要进一步研究的问题',
-  ],
-  [
-    '为什么研究「@」？|问题出现在哪些护理场景？|哪些观察结果可以用于评价？',
-    '现有研究覆盖了哪些人群？|哪些结论存在分歧？|本研究拟补足哪一项证据？',
-    '研究对象与场景|干预或暴露与对照条件|主要结局和测量时点',
-    '研究设计与选择理由|入选标准与招募方式|样本量参数及来源',
-    '主要结局与计量单位|统计方法与适用条件|缺失数据和敏感性分析',
-    '伦理申请与知情同意|资料保存与访问权限|研究阶段与交付时间',
-  ],
-  [
-    '「@」要回答什么问题？|问题的实际意义|研究边界与预设目标',
-    '研究设计和时间范围|观察资料的来源与收集|测量工具和质量控制',
-    '符合标准的筛查对象|排除原因与失访情况|进入各项分析的样本',
-    '主要效应与原始单位|区间估计与不确定性|与既往研究的异同',
-    '可能的选择偏倚|测量误差及混杂影响|结论的适用条件',
-    '样本量依据充分吗？|如何处理混杂因素？|如何复现主要分析？',
-  ],
-  [
-    '本次精读关注「@」|题名、出处与发表时间|与本院问题的关联',
-    '作者提出的问题|研究对象与比较条件|主要结局和评价时点',
-    '对象选择是否存在偏倚？|测量方法是否一致？|如何处理混杂因素？',
-    '定位原文图表与页码|核对分母、单位与区间|比较作者解释与实际结果',
-    '研究人群与本院的差异|人员和资源要求|仍需验证的条件',
-    '哪些结论可以直接回查？|哪些假设尚未经验证？|下一篇文献要找什么？',
-  ],
-  [
-    '改进主题「@」|选择依据和活动范围|团队分工与阶段目标',
-    '基线期间与取样方式|指标定义与分子、分母|数据来源与核对记录',
-    '归纳高频原因|查验证据与因果关系|确定优先改进项',
-    '每项原因对应的措施|责任岗位与可用资源|实施期限和检查节点',
-    '改进前后的同口径比较|同期环境变化|新增负担和平衡指标',
-    '可固定的流程|复查周期与负责人|下一轮待解决问题',
-  ],
-  [
-    '今天一起聊聊「@」|哪些日常情境最让您困惑？|听完后希望能说清哪件事？',
-    '大家最常遇到的问题|哪些说法容易引起误会？|怎样找到可靠的答复？',
-    '用一句话讲清要点|说明信息适用的情境|标明资料出处与日期',
-    '描述一个熟悉的情境|提出需要判断的问题|请听众分享考虑的依据',
-    '请用自己的话复述要点|哪些地方还不清楚？|一起核对原始资料',
-    '机构核准的咨询渠道|可查阅的公开资料|资料更新与审核日期',
-  ],
-  [
-    '本次课程聚焦「@」|学员应能独立说明哪些要点？|用哪项练习检查掌握程度？',
-    '提出匿名情境|邀请学员说出初步判断|记录不同意见和理由',
-    '教材中的关键概念|容易混淆的情境|核对理解的小问题',
-    '分组与角色安排|明确练习任务和限时|记录需要反馈的环节',
-    '明确评价标准|观察并记录学习表现|提供可执行的反馈',
-    '复习指定材料|完成独立练习|约定提交与复盘时间',
-  ],
-  [
-    '「@」的职责范围|岗位对团队的价值|现有经验与岗位的联系',
-    '专业经历与承担职责|持续学习与取得的证明|能力提升方向',
-    '代表性工作与目标|个人贡献和协作分工|成果记录与证明材料',
-    '带教活动与反馈|跨岗位协作实例|可复用的团队经验',
-    '拟解决的实际问题|阶段性行动计划|可核查的验收标准',
-    '近期工作重点|向团队反馈进展的安排|希望获得的建议',
-  ],
-  [
-    '「@」的学习目标|科室目前的学习需求|预期带回的成果',
-    '阶段安排与轮转模块|观察记录与学习任务|阶段考核与经验整理',
-    '值得分享的观察|已授权的学习材料|仍需核实的细节',
-    '人员与设备条件|流程衔接和工作负担|适用于本院的前提',
-    '建议试点范围|需协调的资源与审批|效果观察计划',
-    '评价指标与口径|复盘时间与负责人|下一阶段学习任务',
-  ],
-  [
-    '本次复盘关注「@」|覆盖的时间与业务范围|需要团队回答的问题',
-    '已确认的事实|关键节点的证据|尚未核实的环节',
-    '已记录的实际影响|潜在风险和暴露范围|需要补充的观察',
-    '岗位之间的信息传递|流程与制度执行情况|环境与资源限制',
-    '拟改进的流程|责任岗位和完成时限|资源与协作需求',
-    '定期追踪指标|复盘周期和记录方式|反馈渠道与跟进行动',
-  ],
-  [
-    '「@」的汇报范围|本期需要达成的目标|评价口径与资料来源',
-    '关键工作与完成进度|对照原计划检查差距|影响进度的因素',
-    '重点任务与实施方法|团队贡献与协作|可核对的成果和证据',
-    '岗位分工和人员安排|培训与支持需求|资源使用和调整计划',
-    '现有流程的不足|暂未解决的需求|优先改进的理由',
-    '行动项与责任人|中期检查节点|预期交付与验收方式',
-  ],
-];
-
 function makeDeck(t, topic, projectData) {
-  const notes = t.hints.map(
-    (hint, i) => `${t.titles[i]} · ${hint}。结合「${topic}」说明依据和待核对的部分。`,
-  );
-  let body = slidePrompts[t.series].map((row) =>
-    row
-      .split('|')
-      .join('\n')
-      .replace('@', () => topic),
-  );
-  if (t.id === 'deck-0-0' && topic === t.name) {
-    body[0] =
-      '老年患者跌倒风险在哪些时段发生变化？\n对照活动和交班记录，找出评估空白。\n约定复评时间，明确由谁记录变化。';
-    body[2] = '患者对活动能力的自我描述\n活动时的观察记录与风险评估结果\n两者有何差异，哪些信息需要复核？';
-  }
+  const inner = editorialSlides(t, topic);
   if (projectData) {
+    // Replace prompts only when the project has real material. A paragraph must not be parsed as a table.
+    const use = (i, value, title) => {
+      if (value?.trim()) inner[i] = { ...inner[i], kind: 'text', b: value, t: title || inner[i].t };
+    };
     if (t.series === 2) {
-      body[1] = evidence();
-      body[2] = brief();
+      if (included().length) use(2, evidence(), '已纳入的研究');
+      if (projectData.pico?.some(Boolean)) use(3, brief(), '本项目的研究问题');
     }
-    if (t.series === 3) body[3] = resultSummary();
-    if (t.series === 4) body[0] = evidence();
+    if (t.series === 3 && projectData.analysis) use(4, resultSummary(), '本项目的分析结果');
+    if (t.series === 4 && included().length) use(1, evidence(), '已纳入的文献');
     if (t.series === 5)
-      [0, 2, 4, 5, 7, 8].forEach((j, i) => {
-        if (p.qc?.[j]) body[i] = p.qc[j];
+      [0, 2, 4, 5, 1, 7, 8].forEach((j, i) => {
+        if (projectData.qc?.[j]) use(i + 1, projectData.qc[j], qcSteps[j]);
       });
   }
-  return [
+  const headings = splitDeckRows(inner[0].b);
+  const slides = [
     {
+      kind: 'cover',
       t: topic,
-      b: `${t.category}　/　${projectData ? p.dept : '护理团队'}\n${today()}`,
-      n: `由${t.name}模板创建。请说明汇报目的和听众。`,
+      b: (projectData?.dept || '护理团队') + '\n' + today(),
+      n: '本次' + t.category + '聚焦' + topic + '。请结合本单位实际材料展开讨论。',
     },
-    ...t.titles.map((title, i) => ({ t: title, b: body[i], n: notes[i] })),
-    {
-      t: '资料来源与讨论',
-      b: projectData ? refs() : '资料出处、版本和原文页码\n本次汇报的局限与待核实事项\n交流与提问',
-      n: '逐项核对引用和使用许可，再邀请听众提问。',
-    },
+    inner[0],
   ];
+  inner.slice(1).forEach((s, i) => {
+    const section = Math.floor(i / 2);
+    if (i % 2 === 0) {
+      const [title, subtitle] = headings[section];
+      slides.push({
+        kind: 'divider',
+        section,
+        t: title,
+        b: subtitle,
+        n: '请结合「' + topic + '」说明本节的讨论范围。',
+      });
+    }
+    slides.push({ ...s, section });
+  });
+  slides.push(
+    projectData && included().length
+      ? { kind: 'text', section: 3, t: '参考文献', b: refs(), n: '逐项核查出处、原文页码和授权。' }
+      : {
+          kind: 'closing',
+          t: '谢谢聆听',
+          b: '欢迎指正与讨论',
+          n: '请听众提出尚未解决的问题，记录需要补充的依据。',
+        },
+  );
+  return slides;
 }
 function outlineHtml(slides) {
   return slides
@@ -331,7 +242,7 @@ actions.chooseDeck = (id) => {
   templatePage = 0;
   modal(
     t.name + ' · ' + t.category,
-    `<div class="deckBrowserLayout"><div id="slideBrowser">${slideBrowser(t)}</div><div class="stack"><div class="between">${tag('8 页 · ' + colorNames[t.theme], 'green')}<strong class="price">${priceLabel()} / 套</strong></div>${deckTarget()}${field('演示主题', inp('deckTopic', t.name))}${primary('使用此模板', 'useDeck', id, 'presentation')}${btn('用 AI 改写', 'aiForDeck', id, 'sparkles')}${note('试用期间可直接编辑、导出。点击缩略图或按左右键预览。配图为 AI 创作示意。')}</div></div>`,
+    `<div class="deckBrowserLayout"><div id="slideBrowser">${slideBrowser(t)}</div><div class="stack"><div class="between">${tag('14 页 · ' + colorNames[t.theme], 'green')}<strong class="price">${priceLabel()} / 套</strong></div>${deckTarget()}${field('演示主题', inp('deckTopic', t.name))}${primary('使用此模板', 'useDeck', id, 'presentation')}${btn('用 AI 改写', 'aiForDeck', id, 'sparkles')}${note('左右键翻页，点目录或章节导航可跳转。支持更换封面照片、编辑图表和导出。照片仅作示意。')}</div></div>`,
   );
 };
 function applyDeck(slides, t, topic, active) {
@@ -401,7 +312,7 @@ function openComposer(id, topic, target) {
           'maxlength="8500"',
         ),
       ) +
-      note('不填大纲时，本机按场景生成八页结构。输入大纲时，逐行生成幻灯片并附上封面。') +
+      note('不填大纲时，本机按场景生成 14 页结构。输入大纲时，逐行生成幻灯片并附上封面。') +
       (!S.url || !S.model
         ? `<small>需要 AI 扩写时，请在设置中连接模型。请勿输入患者身份信息。</small>`
         : ''),
@@ -489,7 +400,7 @@ actions.composeAI = (id) => {
     model = S.model;
   if (!url || !model) throw Error('请先连接模型');
   const text = validate(
-    `请围绕「${topic}」编写一份${t.category}的中文汇报，含封面共 8 页。可参考结构：${t.titles.join('、')}。不编造病例、数据、文献或结论，未提供的事实写“待核实”。仅返回纯文本 JSON 数组，每项形如 {"t":"标题","b":"正文","n":"讲者备注"}。\n用户提供的大纲或材料：\n${raw || '暂无'}`,
+    `请围绕「${topic}」编写一份${t.category}的中文汇报，含封面共 14 页。可参考结构：${t.titles.join('、')}。不编造病例、数据、文献或结论，未提供的事实写“待核实”。仅返回纯文本 JSON 数组，每项形如 {"t":"标题","b":"正文","n":"讲者备注"}。\n用户提供的大纲或材料：\n${raw || '暂无'}`,
   );
   ask(
     '确认发送给模型',

@@ -1,0 +1,10 @@
+.test-deps/
+.venv/
+__pycache__/
+*.db
+*.db-*
+*.sqlite*
+*.pyc
+*.secret
+config.json
+state/

@@ -8,25 +8,47 @@ using System.Xml.Linq;
 namespace NurseSeed;
 
 record Paper(string source, string pmid, string doi, string title, string authors, string journal, string year, string summary, string link, string full, string kind);
-internal static class Sources
+internal static partial class Sources
 {
     static readonly HttpClient Client = new(new HttpClientHandler { AutomaticDecompression = DecompressionMethods.All, AllowAutoRedirect = false, UseCookies = false }) { Timeout = TimeSpan.FromSeconds(45), MaxResponseContentBufferSize = 16000000 };
     const string Ncbi = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/";
-    static string V(this JsonElement e, string field) => e.TryGetProperty(field, out var v) ? v.ToString() : "";
-    static string Clean(string s) => WebUtility.HtmlDecode(Regex.Replace(s, "<[^>]+>", " ")).Trim();
+    static string V(this JsonElement e, string field) => e.Value(field).ToString();
+    static string Clean(string s) => Regex.Replace(WebUtility.HtmlDecode(Regex.Replace(s, "</?[a-zA-Z][^>]*>", " ")), @"\s+", " ").Trim();
     static string Esc(string s) => Uri.EscapeDataString(s);
     static void Check(string text)
     {
         if (string.IsNullOrWhiteSpace(text) || text.Length > 15000) throw new Exception("请检查输入长度。");
         if (Regex.IsMatch(text, @"姓名\s*[:：]|(住院号|床号|病历号|身份证|电话|手机号|家庭住址)\s*[:：]?\s*[a-zA-Z0-9一-龥]|(?<!\d)(?:1[3-9]\d{9}|\d{17}[0-9Xx])(?!\d)|[\w.%-]+@[\w.-]+\.\w+")) throw new Exception("检测到可能的身份信息，请脱敏后再发送。");
     }
-    public static async Task<List<Paper>> Search(string source, string query)
+    public static async Task<List<Paper>> Search(string source, string query, string field = "any")
     {
+        query = query.Trim();
         Check(query);
         if (query.Length > 900) throw new Exception("检索式最多 900 字。");
+        if (string.IsNullOrEmpty(field)) field = "any";
+        if (field is not ("title" or "author" or "doi" or "any")) throw new ArgumentException("不支持的检索字段。");
+        var doi = NormalizeDoi(query);
+        if (doi.Length > 0) (query, field) = (doi, "doi");
+        else if (field == "doi") throw new ArgumentException("请输入完整 DOI 或 doi.org 链接。");
+        if (field is "author" or "title")
+        {
+            query = query.Replace("\"", "").Trim(' ', '“', '”');
+            if (!query.Any(char.IsLetterOrDigit)) throw new ArgumentException("请填写作者或部分题名。");
+        }
+        if (source == "Crossref") return await Crossref(query, field);
+        if (source == "OpenAlex") return await OpenAlex(query, field);
+        if (source is not ("PubMed" or "Europe PMC")) throw new ArgumentException("不支持的文献来源。");
+
         List<Paper> output = [];
         if (source == "PubMed")
         {
+            query = field switch
+            {
+                "author" => query + "[Author]",
+                "title" => query + "[Title]",
+                "doi" => "\"" + query + "\"[AID]",
+                _ => query
+            };
             using var found = JsonDocument.Parse(await Client.GetStringAsync(Ncbi + "esearch.fcgi?db=pubmed&retmode=json&retmax=15&sort=relevance&term=" + Esc(query)));
             var ids = string.Join(",", found.RootElement.GetProperty("esearchresult").GetProperty("idlist").EnumerateArray().Select(i => i.ToString()));
             if (ids.Length == 0) return output;
@@ -36,7 +58,7 @@ internal static class Sources
             {
                 string Item(string key) => entry.Descendants(key).FirstOrDefault()?.Value ?? "";
                 string Id(string key) => entry.Descendants("ArticleId").FirstOrDefault(x => (string?)x.Attribute("IdType") == key)?.Value ?? "";
-                var authors = string.Join(", ", entry.Descendants("Author").Take(12).Select(a => a.Element("CollectiveName")?.Value ?? ($"{a.Element("LastName")?.Value} {a.Element("Initials")?.Value}".Trim())));
+                var authors = string.Join(", ", entry.Descendants("AuthorList").FirstOrDefault()?.Elements("Author").Select(a => a.Element("CollectiveName")?.Value ?? ($"{a.Element("LastName")?.Value} {a.Element("ForeName")?.Value ?? a.Element("Initials")?.Value}".Trim())) ?? []);
                 var day = entry.Descendants("PubDate").FirstOrDefault()?.Value ?? "";
                 var year = Regex.Match(day, @"\d{4}").Value;
                 output.Add(new(source, Item("PMID"), Id("doi"), Item("ArticleTitle"), authors, Item("Title"), year, string.Join("\n", entry.Descendants("AbstractText").Select(x => x.Value)), "https://pubmed.ncbi.nlm.nih.gov/" + Item("PMID") + "/", Id("pmc") == "" ? "" : "https://pmc.ncbi.nlm.nih.gov/articles/" + Id("pmc") + "/", string.Join(", ", entry.Descendants("PublicationType").Select(x => x.Value))));
@@ -44,21 +66,30 @@ internal static class Sources
         }
         else
         {
+            query = field switch
+            {
+                "author" => "AUTH:\"" + query + "\"",
+                "title" => "TITLE:\"" + query + "\"",
+                "doi" => "DOI:\"" + query + "\"",
+                _ => query
+            };
             using var doc = JsonDocument.Parse(await Client.GetStringAsync("https://www.ebi.ac.uk/europepmc/webservices/rest/search?format=json&resultType=core&pageSize=15&query=" + Esc(query)));
             foreach (var e in doc.RootElement.GetProperty("resultList").GetProperty("result").EnumerateArray())
             {
                 output.Add(new("Europe PMC", e.V("pmid"), e.V("doi"), Clean(e.V("title")), e.V("authorString"), e.TryGetProperty("journalInfo", out var j) && j.TryGetProperty("journal", out var jour) ? jour.V("title") : "", e.V("pubYear"), Clean(e.V("abstractText")), "https://europepmc.org/article/" + e.V("source") + "/" + e.V("id"), e.V("pmcid") == "" ? "" : "https://pmc.ncbi.nlm.nih.gov/articles/" + e.V("pmcid") + "/", e.V("pubTypeList")));
             }
         }
-        return output;
+        return doi == "" ? output : output.Where(p => p.doi.Equals(doi, StringComparison.OrdinalIgnoreCase)).ToList();
     }
     public static async Task<object> Verify(string doi, string pmid)
     {
-        if (Regex.IsMatch(doi, @"^10\.\d{4,9}/\S+$") && doi.Length < 240)
+        doi = NormalizeDoi(doi);
+        if (doi.Length > 0)
         {
-            using var doc = JsonDocument.Parse(await Client.GetStringAsync("https://api.crossref.org/works/" + Esc(doi)));
-            var m = doc.RootElement.GetProperty("message");
-            return new { title = Clean(m.GetProperty("title")[0].ToString()), doi = m.V("DOI"), source = "Crossref" };
+            // Not every DOI is registered with Crossref. Always report the index that supplied the title.
+            var hit = (await Crossref(doi, "doi")).FirstOrDefault() ?? (await OpenAlex(doi, "doi")).FirstOrDefault();
+            if (hit != null) return new { hit.title, hit.doi, hit.source };
+            if (string.IsNullOrEmpty(pmid)) throw new Exception("Crossref 与 OpenAlex 均未查到此 DOI。请核对原文。");
         }
         if (!Regex.IsMatch(pmid, @"^\d{1,10}$")) throw new Exception("需要有效的 DOI 或 PMID。");
         var p = (await Search("PubMed", pmid + "[uid]")).FirstOrDefault(x => x.pmid == pmid) ?? throw new Exception("没有找到此 PMID。");

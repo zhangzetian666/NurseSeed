@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">护研智核</string>
+    <style name="NurseSeed" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#087F76</item>
+        <item name="android:windowBackground">#F5F9F9</item>
+        <item name="android:statusBarColor">#FFFFFF</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:navigationBarColor">@color/navigation</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:forceDarkAllowed">false</item>
+    </style>
+    <color name="navigation">#163639</color>
+</resources>

@@ -1,0 +1,13 @@
+{% extends 'base.html' %}
+{% block main %}
+<section class="sheet signin">
+  <small>NURSESEED</small><h1>管理员登录</h1>
+  <p>在这里授权手机号、签发登录码和管理设备。</p>
+  <form action="/admin/login" method="post">
+    <input type="hidden" name="csrf" value="{{session.csrf}}">
+    <label for="password">管理口令</label>
+    <input type="password" name="password" id="password" maxlength="256" required autocomplete="current-password" autofocus>
+    <button class="primary">登录</button>
+  </form>
+</section>
+{% endblock %}
