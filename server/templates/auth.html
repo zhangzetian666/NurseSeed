@@ -1,0 +1,22 @@
+{% extends 'base.html' %}
+{% block main %}
+<main class="entry">
+  <section class="authbox">
+    <div class="welcome">
+      {{ brand() }}
+      <div class="intro"><h2>授权管理中心</h2><p>管理手机号授权、设备绑定与登录记录</p></div>
+      <svg class="illustration" viewBox="0 0 400 230" fill="none" aria-hidden="true">
+        <g stroke="#85e2cb" stroke-width="1.3">
+          <circle cx="200" cy="210" r="183" opacity=".15"/>
+          <circle cx="200" cy="210" r="155" opacity=".25"/>
+          <path d="M45 230V123l47-14v121m-27-96v83m12-88v83 M222 230V76l51-16v170m-37-150v115m12-120v120m12-125v125 M273 95l65 20v115 M293 117v97m14-92v92m14-88v88" opacity=".5"/>
+          <path d="M100 230V65l113-36v201 M213 29l39 26v175 M100 89l113-36 M117 105l78-24m-78 43 78-24m-78 43 78-24m-78 43 78-24m-78 43 78-24 M234 63v95"/>
+          <path d="M73 230v-39l133-31 68 25v45 M73 203l133-31 68 25m-68-25v58 M134 230v-23l36-8v31"/>
+          <path d="M264 30h14m-7-7v14 M135 24h9m-4.5-4.5v9 M38 89h16m-8-8v16" stroke-width="3" stroke-linecap="round"/>
+        </g>
+      </svg>
+    </div>
+    <div class="entrybody">{% block panel %}{% endblock %}</div>
+  </section>
+</main>
+{% endblock %}

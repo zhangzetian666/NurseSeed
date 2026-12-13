@@ -1,4 +1,7 @@
-{% extends 'base.html' %}
-{% block main %}
-<section class="sheet signin"><h1>未完成操作</h1><p>{{message}}</p><a href="/admin">返回授权管理</a></section>
+{% extends 'auth.html' %}
+{% block title %}未完成操作{% endblock %}
+{% block panel %}
+<h1>未完成操作</h1>
+<p class="notice error" role="alert">{{message}}</p>
+<a class="button primary" href="/admin">返回管理后台 {{icon('arrow')}}</a>
 {% endblock %}

@@ -8,7 +8,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 SERVER = ROOT / "server"
-OUTPUT = ROOT / "交付" / "NurseSeed-server-1.2-ubuntu22.04-x64.tar.gz"
+OUTPUT = ROOT / "交付" / "NurseSeed-server-1.3-ubuntu22.04-x64.tar.gz"
 
 
 def main():

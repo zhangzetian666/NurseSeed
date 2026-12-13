@@ -1,0 +1,39 @@
+{% macro icon(name, size=18) -%}
+{% set paths = {
+ 'users':'M15 20v-1a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v1 M12.5 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M17 4a3.6 3.6 0 0 1 0 7 M17.5 14a5 5 0 0 1 4.5 5v1',
+ 'device':'M11 16H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2v1 M6 20h5 M9 16v4 M15 9h6q1 0 1 1v10q0 1-1 1h-6q-1 0-1-1V10q0-1 1-1 M18 18h.1',
+ 'logs':'M6 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2 M8 8h8 M8 12h8 M8 16h4',
+ 'shield':'M12 2c3 2 6 3 8 3v7c0 5-4 8-8 10-4-2-8-5-8-10V5c2 0 5-1 8-3 M8.5 12l2.5 2.5 4.5-5',
+ 'logout':'M10 4H5q-2 0-2 2v12q0 2 2 2h5 M9 12h12m-4-4 4 4-4 4',
+ 'clock':'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0 M12 6v6l4 2',
+ 'plus':'M12 5v14 M5 12h14',
+ 'batch':'M4 7V4q0-1 1-1h14q1 0 1 1v3 M4 12v7q0 2 2 2h12q2 0 2-2v-7 M12 16V7m-4 4 4-4 4 4',
+ 'search':'M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0 M16 16l5 5',
+ 'close':'M6 6l12 12 M6 18 18 6',
+ 'key':'M21 8a5.5 5.5 0 0 1-7 5.3L6.5 21H3v-4l7.2-7.2A5.5 5.5 0 1 1 21 8 M16 7h.1 M6 14l3 3',
+ 'right':'M9 5l7 7-7 7',
+ 'left':'M15 5l-7 7 7 7',
+ 'calendar':'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2 M7 3v4 M17 3v4 M3 10h18 M12 13v3 M12 18h.01',
+ 'person':'M20 21a8 6 0 0 0-16 0 M17 8a5 5 0 1 1-10 0 5 5 0 0 1 10 0',
+ 'laptop':'M4 16V6q0-2 2-2h12q2 0 2 2v10 M4 16h16l2 3H2l2-3',
+ 'phone':'M7 2h10q2 0 2 2v16q0 2-2 2H7q-2 0-2-2V4q0-2 2-2 M11 18h2',
+ 'check':'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0 M7.5 12l3 3 6-6',
+ 'arrow':'M4 12h16m-6-6 6 6-6 6',
+ 'warn':'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0 M12 7v6 M12 17h.01',
+ 'sliders':'M4 7h4 M12 7h8 M4 17h8 M16 17h4 M12 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M16 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
+ 'activity':'M2 12h5l3-9 4 18 3-9h5'
+} %}
+<svg width="{{size}}" height="{{size}}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{paths[name]}}"/></svg>
+{%- endmacro %}
+
+{% macro brand() -%}
+<span class="brand">
+  <svg width="40" height="40" viewBox="0 0 64 64" aria-hidden="true">
+    <rect width="64" height="64" rx="17" fill="#0ba58e"/>
+    <path d="M32 53C32 32 15 39 10 21c16-2 25 6 22 32Z" fill="#96f5d3"/>
+    <path d="M31 53C26 27 39 24 54 24c-1 14-12 18-17 20l-3 9Z" fill="#fff"/>
+    <path d="M32 9v13m-6.5-6.5h13" stroke="white" stroke-width="4.7" stroke-linecap="round"/>
+  </svg>
+  <span>护研智核<small>NURSESEED</small></span>
+</span>
+{%- endmacro %}

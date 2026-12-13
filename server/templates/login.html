@@ -1,13 +1,14 @@
-{% extends 'base.html' %}
-{% block main %}
-<section class="sheet signin">
-  <small>NURSESEED</small><h1>管理员登录</h1>
-  <p>在这里授权手机号、签发登录码和管理设备。</p>
-  <form action="/admin/login" method="post">
-    <input type="hidden" name="csrf" value="{{session.csrf}}">
-    <label for="password">管理口令</label>
-    <input type="password" name="password" id="password" maxlength="256" required autocomplete="current-password" autofocus>
-    <button class="primary">登录</button>
-  </form>
-</section>
+{% extends 'auth.html' %}
+{% block title %}管理员登录{% endblock %}
+{% block panel %}
+<h1>管理员登录</h1>
+<p>使用后台账号和密码登录</p>
+{% if notice %}<p class="notice" role="status">{{notice}}</p>{% endif %}
+{% if error %}<p class="notice error" role="alert">{{error}}</p>{% endif %}
+<form action="/admin/login" method="post" class="fields">
+  <input type="hidden" name="csrf" value="{{session.csrf}}">
+  <label>管理员账号<input name="username" autocomplete="username" value="{{username|default('')}}" maxlength="32" placeholder="输入后台账号" required autofocus></label>
+  <label>密码<input type="password" name="password" autocomplete="current-password" maxlength="256" placeholder="输入密码" required></label>
+  <button class="primary">登录管理后台 {{icon('arrow')}}</button>
+</form>
 {% endblock %}

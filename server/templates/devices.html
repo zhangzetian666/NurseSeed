@@ -1,0 +1,13 @@
+<div class="record devices column-titles"><span>设备名称 / 平台</span><span>手机号 / 备注</span><span>会话状态</span><span>上次验证</span><span>操作</span></div>
+{% for d in devices %}
+<article class="record devices">
+  <div class="row">
+    <span class="avatar">{{icon('laptop' if d.platform=='windows' else 'phone',20)}}</span>
+    <div><strong>{{d.name}}</strong><small>{{'Windows' if d.platform=='windows' else 'Android'}}</small></div>
+  </div>
+  <div><b>{{d.phone}}</b><small>{{d.note}}</small></div>
+  <span class="tag {{'good' if d.online else 'soft'}}">{{'会话有效' if d.online else '已下线'}}</span>
+  <div><time>{{d.seen|localtime}}</time><small>{{'会话至 ' ~ (d.expires|localtime) if d.online else '绑定于 ' ~ (d.bound|localtime)}}</small></div>
+  {{device_actions(d,d.uid,'device')}}
+</article>
+{% else %}<div class="empty">{{icon('device',32)}}没有匹配的绑定设备</div>{% endfor %}

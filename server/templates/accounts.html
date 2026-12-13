@@ -1,87 +1,147 @@
 {% extends 'base.html' %}
-{% macro hidden(uid) %}
-  <input type="hidden" name="csrf" value="{{ session.csrf }}">
-  <input type="hidden" name="uid" value="{{ uid }}">
+{% set selected = view|default('accounts') %}
+{% set nav = [('accounts','users','手机号管理'),('devices','device','设备管理'),('logs','logs','操作日志'),('settings','shield','管理员设置')] %}
+{% set labels = {'accounts':'手机号管理','devices':'设备管理','logs':'操作日志','settings':'管理员设置'} %}
+{% block title %}{{labels[selected]}}{% endblock %}
+
+{% macro token(uid='') -%}
+<input type="hidden" name="csrf" value="{{ session.csrf }}">
+<input type="hidden" name="view" value="{{ selected }}">
+{% if uid %}<input type="hidden" name="uid" value="{{ uid }}">{% endif %}
+{%- endmacro %}
+
+{% macro jump(page_num) -%}
+<form action="/admin/users" method="post">{{ token() }}
+  <input type="hidden" name="action" value="search">
+  <input type="hidden" name="query" value="{{query}}">
+  <input type="hidden" name="filter" value="{{filter or 'all'}}">
+  <button name="page" value="{{page_num}}" aria-label="{{'上一页' if page_num < page else '下一页'}}">{{icon('left' if page_num < page else 'right',16)}}</button>
+</form>
+{%- endmacro %}
+
+{% macro metric(name, value, symbol, tone, status='') %}
+{% if status %}<form method="post" action="/admin/users">{{token()}}
+<input type="hidden" name="action" value="search">
+<button name="filter" value="{{status}}" class="metric {{tone}}" {% if status==filter and not query %}aria-pressed="true"{% endif %}>
+{% else %}<div class="metric {{tone}}">{% endif %}
+<span class="metric-icon">{{icon(symbol,23)}}</span>
+<span>{{name}}<b>{{value}}</b></span>
+{% if status %}</button></form>{% else %}</div>{% endif %}
 {% endmacro %}
+
+{% macro close(id) -%}
+<button class="plain close" type="button" popovertarget="{{id}}" popovertargetaction="hide" aria-label="关闭">{{icon('close',21)}}</button>
+{%- endmacro %}
+
+{% macro device_actions(d, uid, prefix) %}
+<form action="/admin/users" method="post" class="row actions">
+  {{ token(uid) }}<input type="hidden" name="device" value="{{d.id}}">
+  {% if d.online %}<button name="action" value="logout" class="link">强制下线</button>{% endif %}
+  <button type="button" class="link red" popovertarget="{{prefix}}-unbind-{{d.id}}">解绑</button>
+  <section popover id="{{prefix}}-unbind-{{d.id}}" class="panel small-panel">
+    <div class="between"><h2>解绑并下线</h2>{{close(prefix~'-unbind-'~d.id)}}</div>
+    <p>确认将「{{d.name}}」从 {{d.phone}} 解绑？设备将退出登录，并释放一个绑定名额。</p>
+    <button name="action" value="unbind" class="danger">确认解绑并下线</button>
+  </section>
+</form>
+{% endmacro %}
+
 {% block main %}
-<div class="bar">
-  <h1>手机号授权</h1><small>北京时间　{{ now|localtime }}</small>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="side-top">
+      <a href="/admin" aria-label="护研智核管理后台">{{brand()}}</a>
+      <form action="/admin/logout" method="post" class="mobile-signout">
+        <input type="hidden" name="csrf" value="{{session.csrf}}">
+        <button class="plain">{{icon('logout',16)}}退出</button>
+      </form>
+    </div>
+    <nav aria-label="后台导航">
+      {% for key, symbol, name in nav %}
+      {% if loop.first %}<span>授权管理</span>{% elif key=='settings' %}<span>系统管理</span>{% endif %}
+      <a href="/admin?view={{key}}" {% if key==selected %}aria-current="page"{% endif %}>{{icon(symbol,20)}}{{name}}</a>
+      {% endfor %}
+    </nav>
+    <div class="profile">
+      <div class="row"><span class="avatar">{{icon('person',20)}}</span><div><b>{{username}}</b><small>管理员</small></div></div>
+      <form action="/admin/logout" method="post">
+        <input type="hidden" name="csrf" value="{{session.csrf}}">
+        <button class="plain">{{icon('logout',16)}}退出登录</button>
+      </form>
+    </div>
+  </aside>
+  <div class="workspace">
+    <header class="between">
+      <div class="row">管理后台 {{icon('right',13)}} <strong>{{labels[selected]}}</strong></div>
+      <div class="row">{% if request.host.split(':')[0] in ('127.0.0.1','localhost') %}<span class="tag soft">本机联调</span>{% endif %}{{icon('clock',15)}} 北京时间 {{now|localtime}}</div>
+    </header>
+    <main class="content">
+      <div class="heading between">
+        <h1>{{labels[selected]}}</h1>
+        {% if selected=='accounts' %}
+        <div class="row">
+          <button popovertarget="batch">{{icon('batch')}}批量授权</button>
+          <button class="primary" popovertarget="authorize">{{icon('plus')}}添加授权</button>
+        </div>
+        {% endif %}
+      </div>
+      {% if local_api_pending %}<p class="notice warning" role="status">{{icon('warn')}}用户端暂未接入新版后台。请先保存旧后台名单并关闭旧版服务，新版会自动连接，再刷新本页。</p>{% endif %}
+      {% if notice and not code %}<p class="notice" role="status">{{icon('check')}}{{notice}}</p>{% endif %}
+      {% if code %}
+      <section class="notice issued" role="status">
+        <div><strong>{{accounts[0].phone}} 的一次性登录码</strong><p>仅显示一次，5 分钟有效，旧码已失效。请通过私密渠道转交。</p></div>
+        <output id="code">{{code}}</output>
+        <a class="button" href="/admin">完成并隐藏</a>
+      </section>
+      {% endif %}
+      {% if selected=='settings' %}
+        {% include 'settings.html' %}
+      {% else %}
+        {% if selected=='accounts' %}
+        <section class="metrics" aria-label="授权概览">
+          {{metric('全部手机号',totals.total,'users','blue','all')}}
+          {{metric('已启用',totals.enabled,'shield','green','enabled')}}
+          {{metric('7 天内到期',totals.expiring,'calendar','amber','expiring')}}
+          {{metric('有效会话',totals.sessions,'activity','violet')}}
+        </section>
+        {% elif selected=='devices' %}
+        <section class="metrics" aria-label="设备概览">
+          {{metric('已绑定设备',totals.devices,'device','blue')}}
+          {{metric('有效会话',totals.sessions,'activity','green')}}
+          {{metric('Windows',totals.windows,'laptop','violet')}}
+          {{metric('Android',totals.android,'phone','amber')}}
+        </section>
+        {% endif %}
+        <section class="sheet records">
+          {% if selected!='logs' %}
+          <form action="/admin/users" method="post" class="toolbar" autocomplete="off">
+            {{token()}}
+            <div class="search">{{icon('search')}}<input name="query" aria-label="搜索手机号或备注" value="{{query}}" placeholder="搜索手机号、尾号或备注" maxlength="80"></div>
+            <select aria-label="授权状态" name="filter">
+              {% for key, name in [('all','全部状态'),('enabled','已启用'),('expiring','7 天内到期'),('expired','已到期'),('disabled','已停用'),('locked','已锁定'),('full','设备已满')] %}
+              <option value="{{key}}" {% if key==filter %}selected{% endif %}>{{name}}</option>
+              {% endfor %}
+            </select>
+            <button name="action" value="search" class="primary">{{icon('sliders',16)}}筛选</button>
+            <a class="reset" href="/admin?view={{selected}}">重置</a>
+          </form>
+          {% endif %}
+          {% if selected=='accounts' %}{% include 'phones.html' %}
+          {% elif selected=='devices' %}{% include 'devices.html' %}
+          {% else %}{% include 'logs.html' %}{% endif %}
+          <footer class="between">
+            <span>共 {{matched}} 条记录</span>
+            <div class="row">
+              {% if page>1 %}{{jump(page-1)}}{% endif %}
+              第 {{page}} / {{pages or 1}} 页
+              {% if more %}{{jump(page+1)}}{% endif %}
+            </div>
+          </footer>
+        </section>
+        {% if selected=='accounts' %}<p class="hint">{{icon('device',16)}}每个手机号最多绑定 2 台设备，Windows 和 Android 合并计算。</p>{% endif %}
+        {% if selected=='devices' %}<p class="hint">{{icon('warn',16)}}强制下线保留绑定名额。解绑将释放名额，已发出的登录码仍然有效。</p>{% endif %}
+      {% endif %}
+    </main>
+  </div>
 </div>
-<p>已启用 {{ totals.enabled }} / {{ totals.total }} 个手机号，{{ totals.sessions }} 个有效会话。每个手机号最多绑定两台设备，Windows 和 Android 合并计算。</p>
-<section class="sheet">
-  <form action="/admin/users" method="post" class="row" autocomplete="off">
-    <input type="hidden" name="csrf" value="{{ session.csrf }}">
-    <input type="tel" name="phone" value="{{query}}" aria-label="大陆手机号" required pattern="1[3-9][0-9]{9}" maxlength="11" placeholder="输入完整的 11 位手机号">
-    <button name="action" value="search">查找</button>
-    <button class="primary" name="action" value="authorize">添加授权</button>
-    <a href="/admin">全部账号</a>
-  </form>
-</section>
-{% if notice %}<p class="notice" role="status">{{ notice }}</p>{% endif %}
-{% if code %}
-<section class="sheet code">
-  <div><b>{{accounts[0].phone}} 的一次性登录码</b><p>仅本页显示，5 分钟有效。请通过私密渠道交给用户，勿刷新本页。</p></div>
-  <output id="code">{{code}}</output>
-  <a href="/admin">完成并隐藏</a>
-</section>
-{% endif %}
-{% for account in accounts %}
-<article class="sheet">
-  <div class="bar">
-    <div class="row">
-      <strong>{{account.phone}}</strong>
-      {% if not account.enabled %}<span class="label off">已停用</span>
-      {% elif account.locked %}<span class="label off">已锁定</span>
-      {% else %}<span class="label">已授权</span>{% endif %}
-      <small>已绑定 {{account.devices|length}} / 2 台</small>
-    </div>
-    <form class="row" method="post" action="/admin/users">
-      {{hidden(account.id)}}
-      {% if account.enabled %}
-        {% if account.locked %}
-          <button name="action" value="unlock">解除锁定</button>
-        {% else %}
-          <button class="primary" name="action" value="issue">生成登录码</button>
-        {% endif %}
-        {% if account.code_until > now %}
-          <button name="action" value="revoke">作废登录码</button>
-        {% endif %}
-        <button name="action" value="disable">停用并下线</button>
-      {% else %}<button name="action" value="enable">重新启用</button>{% endif %}
-    </form>
-  </div>
-  {% if account.code_until > now %}<p>已发码，有效至 {{ account.code_until|localtime }}。重新生成后旧码失效。</p>{% endif %}
-  {% for device in account.devices %}
-  <div class="bar device">
-    <div class="item"><b>{{'Windows' if device.platform == 'windows' else 'Android'}}</b>　{{device.name}}
-      <small><span>上次验证 {{device.seen|localtime}}</span>
-        <span>{% if device.expires > now %}会话有效至 {{device.expires|localtime}}{% else %}已下线{% endif %}</span>
-      </small>
-    </div>
-    <form method="post" class="row" action="/admin/users">
-      {{hidden(account.id)}}<input type="hidden" name="device" value="{{device.id}}">
-      {% if device.expires > now %}<button name="action" value="logout">强制下线</button>{% endif %}
-      <button class="danger" name="action" value="unbind">解绑并下线</button>
-    </form>
-  </div>
-  {% endfor %}
-  <details>
-    <summary>管理授权</summary>
-    <p>下线会撤销会话，保留设备名额。解绑会释放一个名额，未使用的登录码仍然有效。</p>
-    <form method="post" class="row" action="/admin/users">
-      {{hidden(account.id)}}<button name="action" value="logout_all">全部下线并作废登录码</button>
-    </form>
-    <p>删除将永久移除该手机号、绑定设备和全部会话。</p>
-    <form method="post" class="row" action="/admin/users" autocomplete="off">
-      {{hidden(account.id)}}
-      <input aria-label="手机号后四位" type="text" inputmode="numeric" name="confirm" maxlength="4" required pattern="[0-9]{4}" placeholder="输入手机号后四位确认">
-      <button name="action" class="danger" value="delete">永久删除授权</button>
-    </form>
-  </details>
-</article>
-{% else %}<section class="sheet">没有找到授权记录。核对手机号后可添加授权。</section>{% endfor %}
-<nav class="row">
-  {% if page>1 %}<a href="/admin?page={{page-1}}">上一页</a>{% endif %}
-  {% if more %}<a href="/admin?page={{page+1}}">下一页</a>{% endif %}
-</nav>
 {% endblock %}

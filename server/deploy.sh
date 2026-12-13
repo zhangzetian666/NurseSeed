@@ -10,7 +10,8 @@ sudo bash deploy.sh auth.example.com --cert /full/path/fullchain.pem /full/path/
 sudo bash deploy.sh auth.example.com --letsencrypt contact@example.com
 sudo bash deploy.sh PUBLIC_IPV4 --letsencrypt contact@example.com
 --letsencrypt accepts the Let's Encrypt subscriber agreement and requests a public certificate.
-Optional NURSE_ADMIN_PASSWORD_FILE must be absolute, root-owned and mode 0600.
+Set NURSE_ADMIN_USERNAME and NURSE_ADMIN_PASSWORD_FILE for unattended initialization.
+The password file must be absolute, root-owned and mode 0600.
 Repeat the same command to update this installation. No other site will be replaced.
 HELP
 }
@@ -130,11 +131,16 @@ install -m 0644 static/admin.css "$appdir/static/"
 unset NURSE_CONFIG NURSE_DB
 if [[ ! -e $config/config.json ]]; then
     password=()
+    username=${NURSE_ADMIN_USERNAME:-}
+    if [[ -z $username && -t 0 ]]; then
+        read -r -p '设置后台账号（3 至 32 位英文、数字、点、短横线或下划线） ' username
+    fi
+    [[ $username =~ ^[a-zA-Z0-9._-]{3,32}$ ]] || fail '请指定有效的 NURSE_ADMIN_USERNAME。'
     if [[ -n ${NURSE_ADMIN_PASSWORD_FILE:-} ]]; then
         [[ $NURSE_ADMIN_PASSWORD_FILE == /* ]] || fail '口令文件请使用绝对路径。'
         password=(--password-file "$NURSE_ADMIN_PASSWORD_FILE")
     fi
-    "$python" "$appdir/app.py" init --origin "https://$host" "${password[@]}"
+    "$python" "$appdir/app.py" init --origin "https://$host" --username "$username" "${password[@]}"
 fi
 chown "root:$account" "$config/config.json"
 chmod 0640 "$config/config.json"

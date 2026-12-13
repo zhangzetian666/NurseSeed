@@ -1,0 +1,12 @@
+<section class="sheet credentials">
+  <h2>{{icon('shield',21)}}登录凭据</h2>
+  <p>更新账号或密码后，需要使用新凭据重新登录。</p>
+  <form method="post" action="/admin/credentials" class="fields">
+    {{token()}}
+    <label>管理员账号<input name="username" autocomplete="username" value="{{username}}" required minlength="3" maxlength="32" pattern="[a-zA-Z0-9._\-]{3,32}"><small>3～32 位，支持英文字母、数字、点、下划线和短横线。</small></label>
+    <label>当前密码<input name="current_password" type="password" autocomplete="current-password" maxlength="256" required></label>
+    <label>新密码<input name="new_password" type="password" autocomplete="new-password" minlength="{{password_min}}" maxlength="128" placeholder="{{password_min}}～128 个字符" required></label>
+    <label>确认新密码<input name="confirm_password" type="password" autocomplete="new-password" minlength="{{password_min}}" maxlength="128" placeholder="再次输入新密码" required></label>
+    <button class="primary">保存修改并重新登录</button>
+  </form>
+</section>

@@ -1,0 +1,14 @@
+{% extends 'auth.html' %}
+{% block title %}创建管理员账号{% endblock %}
+{% block panel %}
+<h1>创建管理员账号</h1>
+<p>首次使用请设置账号和密码，后续可直接登录。</p>
+{% if error %}<p class="notice error" role="alert">{{error}}</p>{% endif %}
+<form action="/setup" method="post" class="fields">
+  <input type="hidden" name="csrf" value="{{csrf}}">
+  <label>管理员账号<input name="username" autocomplete="username" minlength="3" maxlength="32" pattern="[a-zA-Z0-9._\-]{3,32}" placeholder="3～32 位英文字母、数字或 . _ -" required autofocus></label>
+  <label>密码<input type="password" name="password" autocomplete="new-password" minlength="4" maxlength="128" placeholder="4～128 个字符，建议使用长密码" required></label>
+  <label>确认密码<input type="password" name="confirm" autocomplete="new-password" minlength="4" maxlength="128" placeholder="再次输入密码" required></label>
+  <button class="primary">创建账号 {{icon('arrow')}}</button>
+</form>
+{% endblock %}

@@ -1,31 +1,35 @@
-// Run against the packaged executable only. A fresh browser profile, no external requests.
+// Tests the actual Windows launcher using a fresh, private profile. Never touch the active user's server.
 const { chromium } = require('playwright');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
 const path = require('node:path');
+const fs = require('node:fs');
+const os = require('node:os');
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const readline = require('node:readline');
-const host = 'http://127.0.0.1:18787';
+const host = 'http://127.0.0.1:18988';
+const api = 'http://127.0.0.1:18987';
 const phone = '13900000000';
-const executable = path.resolve(__dirname, '../../交付/本机联调/启动授权后台.exe');
+const executable = path.resolve(__dirname, '../../交付/本机联调 1.3/护研智核管理后台.exe');
+const password = () => crypto.randomBytes(24).toString('base64url');
 
-async function withBackend(test) {
-  const backend = spawn(executable, ['--no-open'], {
+async function withBackend(profile, test) {
+  const child = spawn(executable, ['--no-open', '--test-profile', profile, '--test-port', '18988'], {
     stdio: ['pipe', 'pipe', 'inherit'],
     windowsHide: true,
   });
-  const exited = once(backend, 'exit');
+  const exited = once(child, 'exit');
   try {
-    const lines = readline.createInterface({ input: backend.stdout });
+    const lines = readline.createInterface({ input: child.stdout });
     for await (const line of lines) {
-      const match = /临时管理口令\s+(\S+)/u.exec(line);
-      if (match) return await test(match[1]);
+      if (line.includes(host + '/admin')) return await test();
     }
-    throw new Error('启动失败，请确认端口 18787 可用。');
+    throw Error('后台未能启动，请确认 18987 和 18988 端口可用');
   } finally {
-    if (backend.exitCode === null) backend.stdin.end('stop\n');
+    if (child.exitCode === null) child.stdin.end('stop\n');
     const [code] = await exited;
-    if (code !== 0) throw new Error('后台退出异常');
+    assert.equal(code, 0);
   }
 }
 
@@ -35,32 +39,36 @@ async function verify() {
     headless: true,
     args: ['--disable-background-networking', '--no-first-run', '--disable-sync'],
   });
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'NurseSeed-AdminTest-'));
   try {
-    const context = await browser.newContext({ locale: 'zh-CN' });
-    const req = context.request;
-    const page = await context.newPage();
-    page.setDefaultTimeout(5000);
-    await page.route('**/*', (route) =>
-      new URL(route.request().url()).origin === host ? route.continue() : route.abort(),
+    const context = await browser.newContext({ locale: 'zh-CN', viewport: { width: 1366, height: 850 } });
+    const req = context.request,
+      page = await context.newPage();
+    page.setDefaultTimeout(6500);
+    await page.route('**/*', (r) =>
+      new URL(r.request().url()).origin === host ? r.continue() : r.abort(),
     );
-    const click = async (name) =>
-      Promise.all([
-        page.waitForEvent('load'),
-        page.getByRole('button', { name, exact: true }).first().click(),
-      ]);
-    const search = async () => {
-      await page.fill('input[name=phone]', phone);
-      await click('查找');
-      assert.equal(await page.locator('article strong').innerText(), phone);
+    const submit = async (selector) =>
+      Promise.all([page.waitForEvent('load'), page.locator(selector).first().click()]);
+    const adminLogin = async (name, pass) => {
+      await page.goto(host + '/admin');
+      await page.fill('[name=username]', name);
+      await page.fill('[name=password]', pass);
+      await submit('form[action="/admin/login"] button');
+    };
+    const find = async (query) => {
+      await page.fill('input[name=query]', query);
+      await submit('.toolbar button[value=search]');
     };
     const issue = async () => {
-      await click('生成登录码');
+      await find(phone);
+      await submit('article button[value=issue]');
       const code = await page.locator('#code').textContent();
-      assert(/^[0-9]{8}$/.test(code));
+      assert(/^\d{8}$/.test(code));
       return code;
     };
     const login = (n, code) =>
-      req.post(host + '/api/login', {
+      req.post(api + '/api/login', {
         data: {
           phone,
           code,
@@ -71,59 +79,102 @@ async function verify() {
       });
     const session = async (n, token) =>
       (
-        await req.post(host + '/api/session', {
+        await req.post(api + '/api/session', {
           data: { deviceId: String(n).repeat(32) },
           headers: { Authorization: 'Bearer ' + token },
         })
       ).status();
-    let previous, lastToken;
-    await withBackend(async (password) => {
-      previous = password;
-      await page.goto(host + '/admin');
-      assert.equal((await req.post(host + '/admin/login', { form: { password } })).status(), 403);
+    const first = String(crypto.randomInt(1000, 10000)),
+      second = password();
+    let lastToken;
+    await withBackend(profile, async () => {
+      assert.equal((await req.get(api + '/admin')).status(), 404);
+      assert.equal((await req.post(host + '/api/login')).status(), 403);
+      assert.equal((await req.post(host + '/setup', { form: { username: 'other' } })).status(), 403);
       assert.equal(
         (await req.get(host + '/admin', { headers: { Origin: 'https://example.invalid' } })).status(),
         403,
       );
-      await page.fill('#password', password);
-      await click('登录');
-      await search();
+      await page.goto(host + '/admin');
+      assert(await page.locator('form[action="/setup"]').isVisible());
+      if (process.env.NURSE_UI_DIR)
+        await page.screenshot({ path: path.join(process.env.NURSE_UI_DIR, 'admin-setup.png') });
+      await page.fill('[name=username]', 'manager');
+      await page.fill('[name=password]', first);
+      await page.fill('[name=confirm]', first);
+      await submit('form[action="/setup"] button');
+      assert(await page.locator('form[action="/admin/login"]').isVisible());
+      if (process.env.NURSE_UI_DIR)
+        await page.screenshot({ path: path.join(process.env.NURSE_UI_DIR, 'admin-login.png') });
+      await adminLogin('manager', first);
+      await page.click('button[popovertarget=batch]');
+      await page.fill('#batch textarea', '13900000001\n13900000002\n13900000001');
+      await page.fill('#batch [name=note]', '演示科室');
+      await submit('#batch button[value=batch]');
+      await find('演示科室');
+      assert.equal(await page.locator('article.phones').count(), 2);
       const win = (await (await login(1, await issue())).json()).token;
-      assert(win);
-      await search();
       const android = (await (await login(2, await issue())).json()).token;
-      assert(android);
-      await search();
-      const code = await issue();
-      assert.equal((await login(3, code)).status(), 409);
-      await click('解绑并下线');
+      assert(win && android);
+      const unused = await issue();
+      assert.equal((await login(3, unused)).status(), 409);
+      await page.goto(host + '/admin?view=devices');
+      assert.equal(await page.locator('article.devices').count(), 2);
+      const device = page.locator('article.devices').filter({ hasText: '演示设备1' });
+      await device.locator('button[popovertarget]').first().click();
+      await submit('section:popover-open button[value=unbind]');
       assert.equal(await session(1, win), 401);
-      assert.equal((await login(3, code)).status(), 200);
-      await click('停用并下线');
+      assert.equal((await login(3, unused)).status(), 200);
+      await page.goto(host + '/admin');
+      await find(phone);
+      await page.click('article.phones button[popovertarget].neutral');
+      await submit('section:popover-open button[value=disable]');
       assert.equal(await session(2, android), 401);
-      await click('重新启用');
+      await submit('article button[value=enable]');
       assert.equal(await session(2, android), 401);
       lastToken = (await (await login(2, await issue())).json()).token;
       assert.equal(await session(2, lastToken), 200);
+      await page.goto(host + '/admin?view=settings');
+      await page.fill('[name=username]', 'owner');
+      await page.fill('[name=current_password]', first);
+      await page.fill('[name=new_password]', second);
+      await page.fill('[name=confirm_password]', second);
+      await submit('form[action="/admin/credentials"] button');
+      assert(await page.locator('form[action="/admin/login"]').isVisible());
     });
-    await withBackend(async (password) => {
-      assert(password !== previous);
-      assert.equal(await session(2, lastToken), 401);
-      await page.goto(host + '/admin');
-      await page.fill('#password', password);
-      await click('登录');
-      await search();
-      assert.equal(await page.locator('.device').count(), 0);
-      await click('退出管理');
-      assert(await page.locator('#password').isVisible());
+    await withBackend(profile, async () => {
+      assert.equal((await req.post(host + '/setup', { form: { username: 'other' } })).status(), 404);
+      assert.equal(await session(2, lastToken), 200);
+      await adminLogin('manager', first);
+      assert.equal(await page.locator('article.phones').count(), 0);
+      await adminLogin('owner', second);
+      await find('演示科室');
+      assert.equal(await page.locator('article.phones').count(), 2);
+      await page.goto(host + '/admin?view=devices');
+      assert.equal(await page.locator('article.devices').count(), 2);
+      await page.goto(host + '/admin?view=logs');
+      const log = await page.locator('main').innerText();
+      assert(log.includes('修改管理员') && !log.includes(phone));
+      await submit('.profile form[action="/admin/logout"] button');
+      assert(await page.locator('form[action="/admin/login"]').isVisible());
     });
-    console.log('本机联调后台 EXE 测试通过，含浏览器、双端设备、解绑、停用与重启清空。');
+    for (const file of ['settings.dpapi', 'accounts.sqlite3']) {
+      const bytes = fs.readFileSync(path.join(profile, file));
+      for (const term of [phone, first, second, lastToken, '演示科室']) assert(!bytes.includes(term));
+    }
+    console.log(
+      '本机后台 EXE 通过首次设置、改密、批量授权、设备限制、下线、登录码、重启持久化与日志脱敏测试。',
+    );
   } finally {
     await browser.close();
+    if (
+      path.dirname(profile) === path.resolve(os.tmpdir()) &&
+      path.basename(profile).startsWith('NurseSeed-AdminTest-')
+    )
+      fs.rmSync(profile, { recursive: true, force: true });
   }
 }
-
-verify().catch((error) => {
-  console.error(error.message);
+verify().catch((err) => {
+  console.error(err.message);
   process.exitCode = 1;
 });

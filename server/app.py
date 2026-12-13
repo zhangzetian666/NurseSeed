@@ -1,12 +1,13 @@
 """NurseSeed authorization service. Run directly, behind the supplied TLS proxy."""
 import argparse
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from getpass import getpass
 import hmac
 import json
 import logging
 import os
 from pathlib import Path
+import re
 import secrets
 from urllib.parse import urlsplit
 
@@ -15,9 +16,8 @@ from flask import Flask, request, session, render_template, redirect, url_for
 from werkzeug.exceptions import HTTPException
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from storage import Store, Refused, ADMIN_TTL
+from storage import Store, Refused, ADMIN_TTL, ZONE
 
-ZONE = timezone(timedelta(hours=8))
 CONFIG = Path(os.environ.get("NURSE_CONFIG", "/etc/nurseseed/config.json"))
 DATABASE = Path(os.environ.get("NURSE_DB", "/var/lib/nurseseed/auth.sqlite3"))
 MESSAGES = {
@@ -30,7 +30,16 @@ MESSAGES = {
     "logout": "已撤销该设备的会话，保留绑定。",
     "unbind": "已解绑，原会话立即失效。",
     "delete": "已删除授权及其所有设备和会话。",
+    "update": "已保存备注和授权有效期。",
+    "extend": "已延长授权有效期。",
 }
+
+
+def validate_admin(username, password, minimum=12):
+    if not re.fullmatch(r"[a-zA-Z0-9._-]{3,32}", username):
+        raise Refused("管理员账号需为 3 至 32 位英文字母、数字、点、下划线或短横线。")
+    if not minimum <= len(password) <= 128 or not password.strip():
+        raise Refused(f"请使用 {minimum} 至 128 个字符的独立密码。")
 
 
 def check_origin(raw):
@@ -41,11 +50,15 @@ def check_origin(raw):
     return origin
 
 
-def create_app(config, database):
+def create_app(config, database, *, local_demo=False):
     origin = check_origin(config["origin"])
+    # This option belongs only to the Windows loopback test harness. The deployed
+    # entry point never accepts it from the environment, configuration or a request.
+    password_min = 4 if local_demo and origin.hostname == "127.0.0.1" else 12
     if not config["admin_hash"].startswith("pbkdf2:sha256:"):
         raise ValueError("请先初始化管理员口令。")
     store = Store(database, config["key"])
+    store.init_admin(config.get("username", "admin"), config["admin_hash"])
     app = Flask(__name__)
     app.config.update(
         SECRET_KEY=store.tag("admin-cookie", config["admin_hash"]),
@@ -56,10 +69,15 @@ def create_app(config, database):
         SESSION_REFRESH_EACH_REQUEST=False, TRUSTED_HOSTS=[origin.hostname],
     )
     app.extensions["auth_store"] = store
+    app.jinja_env.globals["password_min"] = password_min
     app.json.ensure_ascii = False
 
     @app.template_filter("localtime")
     def localtime(epoch):
+        return datetime.fromtimestamp(epoch, ZONE).strftime("%Y-%m-%d %H:%M:%S")
+
+    @app.template_filter("shorttime")
+    def shorttime(epoch):
         return datetime.fromtimestamp(epoch, ZONE).strftime("%m-%d %H:%M:%S")
 
     @app.before_request
@@ -100,6 +118,8 @@ def create_app(config, database):
             # No request body, client headers, URL query or raw exception values in logs.
             logging.error("authorization service error (%s)", type(exc).__name__)
             status, message = 500, "服务暂时不可用，请稍后重试。"
+        if request.path == "/admin/login" and status in (401, 429):
+            return render_template("login.html", error=message), status
         if request.path.startswith("/admin"):
             return render_template("error.html", message=message), status
         return {"error": message}, status
@@ -129,22 +149,27 @@ def create_app(config, database):
     @app.get("/admin/")
     def admin():
         if not store.is_admin(session.get("sid")):
-            return render_template("login.html")
-        page = min(100000, max(1, request.args.get("page", 1, type=int)))
-        return render_template("accounts.html", **store.overview(page=page))
+            return render_template("login.html", notice=session.pop("notice", ""))
+        return render_template("accounts.html", **store.overview(
+            page=request.args.get("page", 1, type=int), filter=request.args.get("filter", "all"),
+            view=request.args.get("view", "accounts")))
 
     @app.post("/admin/login")
     def admin_login():
         store.rate("admin-ip", request.remote_addr or "unknown", 5, 900)
         store.rate("admin-global", "all", 25, 900)
+        expected, password_hash, revision = store.credentials()
+        username = request.form.get("username", "")
         password = request.form.get("password", "")
-        if not 14 <= len(password) <= 256 or not check_password_hash(config["admin_hash"], password):
-            raise Refused("管理口令不正确。", 401)
+        if (not password_min <= len(password) <= 256 or not check_password_hash(password_hash, password)
+                or not hmac.compare_digest(expected.encode(), username.encode())):
+            store.audit("admin_login", success=False)
+            raise Refused("管理员账号或密码不正确。", 401)
         if session.get("sid"):
             store.stop_admin(session["sid"])
         session.clear()
         session.permanent = True
-        session.update(sid=store.start_admin(), csrf=secrets.token_urlsafe(32))
+        session.update(sid=store.start_admin(revision), csrf=secrets.token_urlsafe(32))
         return redirect(url_for("admin"), 303)
 
     @app.post("/admin/logout")
@@ -154,18 +179,50 @@ def create_app(config, database):
         session.clear()
         return redirect(url_for("admin"), 303)
 
-    @app.post("/admin/users")
-    def users():
+    def require_admin():
         if not store.is_admin(session.get("sid")):
             raise Refused("管理会话已到期，请重新登录。", 401)
         store.rate("admin-action", session["sid"], 60, 60)
-        action = request.form.get("action", "")
-        if action in ("authorize", "search"):
-            phone = request.form.get("phone", "").strip()
-            if action == "authorize":
-                store.authorize(phone)
-            return render_template("accounts.html", **store.overview(phone),
-                                   notice="授权已添加，请生成登录码。" if action == "authorize" else "")
+
+    @app.post("/admin/credentials")
+    def credentials():
+        require_admin()
+        username = request.form.get("username", "")
+        current = request.form.get("current_password", "")
+        password = request.form.get("new_password", "")
+        validate_admin(username, password, password_min)
+        if password != request.form.get("confirm_password"):
+            raise Refused("两次输入的新密码不一致。")
+        store.rate("admin-password", session["sid"], 5, 900)
+        _, password_hash, revision = store.credentials()
+        if not password_min <= len(current) <= 256 or not check_password_hash(password_hash, current):
+            store.audit("credentials", success=False)
+            raise Refused("当前密码不正确。", 401)
+        store.update_admin(session["sid"], revision, username,
+                           generate_password_hash(password, method="pbkdf2:sha256:1000000"))
+        session.clear()
+        session["notice"] = "管理员账号或密码已更新，请重新登录。"
+        return redirect(url_for("admin"), 303)
+
+    @app.post("/admin/users")
+    def users():
+        require_admin()
+        form = request.form
+        action = form.get("action", "")
+        if action == "search":
+            return render_template("accounts.html", **store.overview(
+                query=form.get("query", form.get("phone", "")), filter=form.get("filter", "all"),
+                view=form.get("view", "accounts"), page=form.get("page", 1, type=int)))
+        if action == "authorize":
+            phone = form.get("phone", "").strip()
+            store.authorize(phone, form.get("note", ""), form.get("expires", ""))
+            return render_template("accounts.html", **store.overview(phone), notice="授权已添加。")
+        if action == "batch":
+            phones = form.get("phones", "")
+            added = store.batch(phones, form.get("note", ""), form.get("expires", ""))
+            count = sum(1 for line in phones.splitlines() if line.strip())
+            return render_template("accounts.html", **store.overview(),
+                                   notice=f"已添加 {added} 个授权，跳过 {count-added} 个重复号码。")
         if action not in MESSAGES:
             raise Refused("操作不支持。")
         uid = request.form.get("uid", type=int)
@@ -174,9 +231,15 @@ def create_app(config, database):
             raise Refused("记录编号无效。")
         if action == "issue":
             store.rate("issue", str(uid), 6, 300)
-        otp = store.manage(uid, action, did, request.form.get("confirm", ""))
+        otp = store.manage(uid, action, did, form.get("confirm", ""), note=form.get("note"),
+                           expires=form.get("expires"), days=form.get("days"))
+        devices = form.get("view") == "devices" and action in ("unbind", "logout")
+        if devices:
+            data = store.overview(view="devices")
+        else:
+            data = store.overview(uid=None if action == "delete" else uid)
         return render_template("accounts.html", notice=MESSAGES[action], code=otp,
-                               **store.overview(uid=None if action == "delete" else uid))
+                               **data)
 
     return app
 
@@ -195,11 +258,14 @@ def configure(args):
             raise SystemExit("口令文件须归当前用户所有且权限为 0600 或 0400。")
         password = path.read_text("utf-8").rstrip("\r\n")
     else:
-        password = getpass("请输入管理员口令（至少 14 个字符） ")
+        password = getpass("请输入管理员密码（12 至 128 个字符） ")
         if password != getpass("请再次输入 "):
             raise SystemExit("两次输入不一致。")
-    if not 14 <= len(password) <= 256 or not password.strip():
-        raise SystemExit("请使用 14 至 256 个字符的独立强口令。")
+    try:
+        validate_admin(args.username, password)
+    except Refused as exc:
+        raise SystemExit(str(exc)) from None
+    config["username"] = args.username
     config["admin_hash"] = generate_password_hash(password, method="pbkdf2:sha256:1000000")
     target = CONFIG if args.command == "init" else CONFIG.with_suffix(".new")
     with os.fdopen(os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as out:
@@ -215,8 +281,9 @@ if __name__ == "__main__":
     commands = parser.add_subparsers(dest="command", required=True)
     setup = commands.add_parser("init")
     setup.add_argument("--origin", required=True)
-    setup.add_argument("--password-file")
-    commands.add_parser("passwd").add_argument("--password-file")
+    for command in (setup, commands.add_parser("passwd")):
+        command.add_argument("--username", default="admin")
+        command.add_argument("--password-file")
     commands.add_parser("serve")
     args = parser.parse_args()
     if args.command == "serve":

@@ -1,18 +1,20 @@
-"""Local-only authorization demo. This module is never imported by the deployed service."""
+"""Windows loopback-only authorization server. Separate from the production entry point."""
 import argparse
-from contextlib import contextmanager
 import ctypes
+from ctypes import wintypes
+import hmac
 from http.client import HTTPConnection
+import json
 import logging
 import os
 from pathlib import Path
 import secrets
 import socket
-import sqlite3
 import sys
 import threading
 
 from cryptography.fernet import Fernet
+from flask import Flask, request, session, redirect, render_template
 from waitress import create_server
 from werkzeug.security import generate_password_hash
 
@@ -20,83 +22,167 @@ if not getattr(sys, "frozen", False):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "server"))
 import app as service
 
-
-HOST, PORT = "127.0.0.1", 18787
-ADDRESS = f"{HOST}:{PORT}"
-ORIGIN = "http://" + ADDRESS
-INTERNAL_ORIGIN = "https://" + ADDRESS
+HOST, PORT = "127.0.0.1", 18788
 PHONE = "13900000000"
-CLIENT = "护研智核 本机联调.exe"
 
 
-class DemoStore(service.Store):
-    """Keep the real schema and transactions, but discard everything on process exit."""
-
-    def __init__(self, path, key):
-        self.lock = threading.Lock()
-        self.db = sqlite3.connect(":memory:", isolation_level=None, check_same_thread=False)
-        self.db.row_factory = sqlite3.Row
-        self.db.execute("PRAGMA foreign_keys=ON")
-        super().__init__(path, key)
-
-    @contextmanager
-    def connection(self, write=False):
-        with self.lock, self.db:
-            if write:
-                self.db.execute("BEGIN IMMEDIATE")
-            yield self.db
+class Blob(ctypes.Structure):
+    _fields_ = [("size", wintypes.DWORD), ("buffer", ctypes.c_void_p)]
 
 
-def create_demo(password):
-    config = {
-        "origin": INTERNAL_ORIGIN,
-        "key": Fernet.generate_key().decode("ascii"),
-        "admin_hash": generate_password_hash(password, method="pbkdf2:sha256:1000000"),
-    }
-    # Scope the in-memory database to this test process, before starting any workers.
-    original = service.Store
+def protect_data(data, decrypt=False):
+    """Windows DPAPI, bound to the current user's profile, with no interactive prompts."""
+    src = ctypes.create_string_buffer(data)
+    blob = Blob(len(data), ctypes.cast(src, ctypes.c_void_p))
+    dest = Blob()
+    lib = ctypes.WinDLL("crypt32", use_last_error=True)
+    convert = lib.CryptUnprotectData if decrypt else lib.CryptProtectData
+    if not convert(ctypes.byref(blob), None, None, None, None, 1, ctypes.byref(dest)):
+        raise ctypes.WinError(ctypes.get_last_error())
     try:
-        service.Store = DemoStore
-        application = service.create_app(config, ":memory:")
+        return ctypes.string_at(dest.buffer, dest.size)
     finally:
-        service.Store = original
-    store = application.extensions["auth_store"]
-    store.authorize(PHONE)
-    application.config.update(SESSION_COOKIE_NAME="nurseseed-local-admin",
-                              SESSION_COOKIE_SECURE=False)
+        ctypes.windll.kernel32.LocalFree(ctypes.c_void_p(dest.buffer))
 
-    def loopback(env, start_response):
+
+class LocalServer:
+    def __init__(self, directory, port):
+        directory.mkdir(parents=True, exist_ok=True)
+        self.address = f"{HOST}:{port}"
+        self.api_address = f"{HOST}:{port - 1}"
+        self.api_ready = False
+        self.origin = "http://" + self.address
+        self.internal = "https://" + self.address
+        self.directory = directory
+        self.config = directory / "settings.dpapi"
+        self.db = directory / "accounts.sqlite3"
+        self.lock = threading.Lock()
+        self.active = None
+        if self.config.exists():
+            config = json.loads(protect_data(self.config.read_bytes(), decrypt=True))
+            self.active = self.load(config)
+        elif self.db.exists():
+            raise RuntimeError("已有授权数据但缺少加密配置，已停止启动以避免覆盖。请从备份恢复配置。")
+        self.setup = self.make_setup()
+
+    def load(self, config):
+        app = service.create_app({**config, "origin": self.internal}, self.db, local_demo=True)
+        app.config.update(SESSION_COOKIE_NAME="nurseseed-local-admin", SESSION_COOKIE_SECURE=False)
+        app.context_processor(lambda: {"local_api_pending": not self.api_ready})
+        return app
+
+    def initialize(self, username, password):
+        with self.lock:
+            if self.active or self.config.exists():
+                return
+            config = {
+                "username": username,
+                "key": Fernet.generate_key().decode("ascii"),
+                "admin_hash": generate_password_hash(password, method="pbkdf2:sha256:1000000"),
+            }
+            payload = protect_data(json.dumps(config).encode("utf-8"))
+            draft = self.directory / ("settings-" + secrets.token_hex(8) + ".tmp")
+            try:
+                with draft.open("xb") as stream:
+                    stream.write(payload)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                draft.rename(self.config)  # On Windows rename cannot replace an existing file.
+            finally:
+                draft.unlink(missing_ok=True)
+            app = self.load(config)
+            app.extensions["auth_store"].authorize(PHONE)
+            self.active = app
+
+    def make_setup(self):
+        app = Flask(__name__, template_folder=str(Path(service.__file__).parent / "templates"),
+                    static_folder=str(Path(service.__file__).parent / "static"))
+        app.config.update(SECRET_KEY=secrets.token_bytes(32), MAX_CONTENT_LENGTH=4096,
+                          SESSION_COOKIE_NAME="nurseseed-setup", SESSION_COOKIE_SAMESITE="Strict",
+                          SESSION_COOKIE_HTTPONLY=True, TRUSTED_HOSTS=[HOST])
+
+        @app.after_request
+        def secure(response):
+            response.headers.update({"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+                                     "Referrer-Policy": "same-origin", "X-Frame-Options": "DENY",
+                                     "Content-Security-Policy": "default-src 'none'; style-src 'self'; "
+                                     "form-action 'self'; base-uri 'none'; frame-ancestors 'none'"})
+            return response
+
+        @app.get("/")
+        @app.get("/admin/")
+        @app.get("/admin")
+        @app.route("/setup", methods=["GET", "POST"])
+        def setup():
+            if self.active:
+                return redirect("/admin", 303)
+            error = ""
+            if request.method == "POST":
+                csrf = session.get("csrf")
+                if not csrf or not hmac.compare_digest(csrf.encode(), request.form.get("csrf", "").encode()):
+                    return "页面已失效，请重新打开后台。", 403
+                name = request.form.get("username", "").strip()
+                password = request.form.get("password", "")
+                try:
+                    service.validate_admin(name, password, minimum=4)
+                except service.Refused as err:
+                    error = str(err)
+                if not error and password != request.form.get("confirm", ""):
+                    error = "两次输入的密码不一致。"
+                if not error:
+                    self.initialize(name, password)
+                    session.clear()
+                    return redirect("/admin", 303)
+            csrf = session.setdefault("csrf", secrets.token_urlsafe(32))
+            return render_template("setup.html", csrf=csrf, error=error)
+
+        @app.post("/api/<operation>")
+        def pending(operation):
+            return {"error": "请先在本机后台创建管理员账号，再生成登录码。"}, 503
+
+        return app
+
+    def api(self, env, start_response):
+        # The USB tunnel may only reach device login APIs. It never serves the administrator UI.
+        if (env.get("REMOTE_ADDR") != HOST or env.get("HTTP_HOST") != self.api_address
+                or env.get("REQUEST_METHOD") != "POST" or env.get("HTTP_ORIGIN") is not None
+                or env.get("PATH_INFO") not in ("/api/login", "/api/session", "/api/logout")):
+            start_response("404 Not Found", [("Content-Type", "text/plain")])
+            return [b"Not found"]
+        env["HTTP_HOST"] = self.address
+        env["wsgi.url_scheme"] = "https"
+        return (self.active or self.setup)(env, start_response)
+
+    def __call__(self, env, start_response):
         origin = env.get("HTTP_ORIGIN")
-        if (env.get("REMOTE_ADDR") != HOST or env.get("HTTP_HOST") != ADDRESS
-                or (origin is not None and origin != ORIGIN)
+        if (env.get("REMOTE_ADDR") != HOST or env.get("HTTP_HOST") != self.address
+                or env.get("PATH_INFO", "").startswith("/api/")
+                or (origin is not None and origin != self.origin)
                 or env.get("HTTP_SEC_FETCH_SITE") == "cross-site"):
             start_response("403 Forbidden", [("Content-Type", "text/plain")])
-            return [b"Local demo only"]
-        # Only the exact loopback origin can enter this adapter. Production host,
-        # CSRF and cookie checks stay intact in server/app.py.
+            return [b"Local access only"]
+        # Production is HTTPS-only. Only trusted loopback requests reach this local adapter.
         env["wsgi.url_scheme"] = "https"
         if origin is not None:
-            env["HTTP_ORIGIN"] = INTERNAL_ORIGIN
-        return application(env, start_response)
+            env["HTTP_ORIGIN"] = self.internal
+        app = self.active or self.setup
+        return app(env, start_response)
 
-    return loopback, store
 
-
-def open_windows():
-    if getattr(sys, "frozen", False):
-        # Prevent bundled Python DLLs from affecting the browser or .NET client.
-        ctypes.windll.kernel32.SetDllDirectoryW(None)
-        directory = Path(sys.executable).resolve().parent
-    else:
-        directory = Path(__file__).resolve().parents[2] / "交付" / "本机联调"
+def start_api(local, port):
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:
-        os.startfile(ORIGIN + "/admin")
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        sock.bind((HOST, port))
     except OSError:
-        print("无法自动打开浏览器，请手动打开上方管理地址。", flush=True)
-    try:
-        os.startfile(str(directory / CLIENT), cwd=str(directory))
-    except OSError:
-        print(f"请手动启动同一文件夹中的「{CLIENT}」。", flush=True)
+        sock.close()
+        return None
+    api = create_server(local.api, sockets=[sock], threads=4, channel_timeout=20,
+                        max_request_body_size=65536, expose_tracebacks=False)
+    threading.Thread(target=api.run, daemon=True).start()
+    local.api_ready = True
+    print("用户端接口已就绪。", flush=True)
+    return api
 
 
 def wait_for_stop(stop):
@@ -109,32 +195,41 @@ def wait_for_stop(stop):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--no-open", action="store_true", help="不打开浏览器和客户端")
+    parser.add_argument("--no-open", action="store_true", help="只启动服务，不打开浏览器")
+    parser.add_argument("--test-profile", help="自动化测试使用的独立空目录")
+    parser.add_argument("--test-port", type=int)
     args = parser.parse_args()
+    if args.test_port and not (args.test_profile and args.no_open):
+        parser.error("--test-port 必须与 --test-profile 和 --no-open 同时使用")
+    port = args.test_port or PORT
+    directory = (Path(args.test_profile) if args.test_profile else
+                 Path(os.environ["LOCALAPPDATA"]) / "NurseSeed-Admin")
     logging.getLogger("waitress").setLevel(logging.CRITICAL)
     if sys.stdout and not sys.stdout.isatty():
         sys.stdout.reconfigure(encoding="utf-8")
-        if not args.no_open:
-            raise SystemExit("请双击启动程序，在独立的控制台窗口中查看临时口令。")
-    password = secrets.token_urlsafe(15)
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
-            sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
         try:
-            sock.bind((HOST, PORT))
+            sock.bind((HOST, port))
         except OSError:
-            print("本机端口 18787 不可用。请检查是否已有授权后台正在运行。", flush=True)
+            print(f"管理端口已占用。如果已启动后台，请打开 http://{HOST}:{port}/admin")
             if not args.no_open:
-                input("按回车键退出。")
+                input("按回车退出。")
             return 1
-        application, store = create_demo(password)
-        server = create_server(application, sockets=[sock], threads=3, channel_timeout=20,
+        try:
+            local = LocalServer(directory, port)
+        except Exception:
+            print("无法加载本机后台。请检查是否使用原 Windows 账户，并保留设置和数据库备份。")
+            if not args.no_open:
+                input("按回车退出。")
+            return 1
+        server = create_server(local, sockets=[sock], threads=5, channel_timeout=20,
                                max_request_body_size=65536, expose_tracebacks=False)
         worker = threading.Thread(target=server.run, daemon=True)
         worker.start()
+        api = None
         try:
-            # HTTPConnection talks directly to 127.0.0.1 and never uses system proxies.
-            conn = HTTPConnection(HOST, PORT, timeout=5)
+            conn = HTTPConnection(HOST, port, timeout=5)
             try:
                 conn.request("GET", "/admin")
                 reply = conn.getresponse()
@@ -142,31 +237,39 @@ def main():
                     raise SystemExit("本机管理页未能通过自检。")
             finally:
                 conn.close()
+            api = start_api(local, port - 1)
+            if not api:
+                print("请在记录旧版名单后关闭旧版服务。新版会自动接入用户端。", flush=True)
             print(f"""
-  护研智核  |  本机联调
+  护研智核  |  授权管理 1.3
 
-  管理地址     {ORIGIN}/admin
-  临时管理口令 {password}
-  已授权测试号 {PHONE}
+  管理地址   {local.origin}/admin
+  本机数据   {directory}
 
-  请在管理页输入上方口令，点击「生成登录码」。
-  再将测试号和 8 位登录码填入本机联调客户端。
-
-  仅用于本机测试，请勿录入真实信息。
-  关闭窗口、按 Ctrl+C 或输入 stop 后回车将清除本次数据。
+  首次使用请在浏览器创建管理员账号，以后使用同一账号和密码登录。
+  请使用演示信息。可通过「护研智核 本机联调.exe」体验用户端。
+  保持本窗口开启。输入 stop 后回车可停止后台，保存的账号及授权仍会保留。
 """, flush=True)
             if not args.no_open:
-                open_windows()
+                try:
+                    if getattr(sys, "frozen", False):
+                        ctypes.windll.kernel32.SetDllDirectoryW(None)
+                    os.startfile(local.origin + "/admin")
+                except OSError:
+                    print("请复制上面的地址并用浏览器打开。")
             stop = threading.Event()
             threading.Thread(target=wait_for_stop, args=(stop,), daemon=True).start()
-            while worker.is_alive() and not stop.wait(0.5):
-                pass
+            while worker.is_alive() and not stop.wait(1):
+                if not api:
+                    api = start_api(local, port - 1)
         except KeyboardInterrupt:
             pass
         finally:
+            if api:
+                api.close()
+                api.task_dispatcher.shutdown()
             server.close()
             server.task_dispatcher.shutdown()
-            store.db.close()
     return 0
 
 

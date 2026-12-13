@@ -1,19 +1,13 @@
+{% from 'icons.html' import icon, brand %}
 <!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>护研智核 · 授权管理</title>
+  <title>{% block title %}授权管理{% endblock %} · 护研智核</title>
   <link rel="stylesheet" href="/static/admin.css">
 </head>
 <body>
-<header><div class="wrap bar"><a href="/admin" class="brand"><b>＋</b>护研智核 <span>授权管理</span></a>
-{% if session.get('sid') %}
-<form action="/admin/logout" method="post">
-  <input type="hidden" name="csrf" value="{{session.csrf}}">
-  <button class="exit">退出管理</button>
-</form>
-{% endif %}</div></header>
-<main class="wrap">{% block main %}{% endblock %}</main>
+{% block main %}{% endblock %}
 </body>
 </html>

@@ -4,18 +4,25 @@
 
 ## 管理规则
 
-1. 访问 `https://你的服务地址/admin`，输入安装时设置的管理员口令。管理会话固定 30 分钟。退出后旧 Cookie 在服务器端失效。
+1. 访问 `https://你的服务地址/admin`，输入安装时设置的固定管理员账号和密码。在「管理员设置」修改账号或密码后，所有管理员会话撤销，请使用新凭据重新登录。管理会话固定 30 分钟。退出后旧 Cookie 在服务器端失效。
 2. 输入大陆手机号，选择「添加授权」和「生成登录码」。验证码只显示在当前响应中，5 分钟有效，成功一次即作废。重新生成或手动作废会让旧码失效。请勿截图、转发至群聊或保存到日志。
 3. 同一手机号合计最多绑定两台设备。例如一台 Windows 和一台 Android 已占满两个名额。同一设备用新码再次登录只替换旧令牌。第三台设备会收到 409，原码在有效期内仍能使用。管理员解绑一台后即可重试。
 4. 「强制下线」撤销选定的会话，保留绑定。「解绑并下线」同时释放名额。「全部下线」或停用还会撤销未使用的登录码。重新启用需发新码。删除前填写手机号后四位，删除将同时移除账号、设备及令牌。
 5. 客户端令牌有效期固定 30 天，重新登录可换发。撤销后下次验证返回 401。实际界面下线的速度取决于客户端的验证间隔和网络状态。客户端自行保管随机设备标识，清除数据或重装可能需要解绑。该标识无法证明真实硬件身份，服务端也无法阻止修改过的客户端离线运行本地功能。
 
+## 名单与设备管理
+
+- 支持单条授权或一次粘贴最多 100 行手机号。重复号码跳过，格式不符的批次全部拒绝。备注可记录科室。按手机号片段、备注或状态筛选，列表每页 20 条。
+- 留空有效期代表长期授权。指定日期后有效至当日结束，采用北京时间。即将到期可按天延期，到期会阻止登录和会话验证。延期不会恢复之前已经过期的登录码或会话。用户会话最长 30 天，可能提前到期。
+- 设备管理页可按平台查看已绑定设备、上次验证及会话有效期。有效会话不代表设备此刻在线。
+- 操作日志包括管理员登录、发码、账号和设备变更及用户登录结果。最多保留最近 10,000 条。手机号在日志中仅保留掩码形式，不记录口令、登录码、密钥和令牌。
+
 ## Ubuntu 22.04 安装
 
-若收到 `NurseSeed-server-1.2-ubuntu22.04-x64.tar.gz`，在 Ubuntu 22.04 x86_64 主机上校验随包提供的散列值，再用以下命令解包。包内含 Python 3.10 的二进制依赖，安装时 pip 从包内读取。操作系统组件和申请公开证书仍需联网。仅解压不会启动服务。
+若收到 `NurseSeed-server-1.3-ubuntu22.04-x64.tar.gz`，在 Ubuntu 22.04 x86_64 主机上校验随包提供的散列值，再用以下命令解包。包内含 Python 3.10 的二进制依赖，安装时 pip 从包内读取。操作系统组件和申请公开证书仍需联网。仅解压不会启动服务。
 
 ```bash
-tar -xzf NurseSeed-server-1.2-ubuntu22.04-x64.tar.gz
+tar -xzf NurseSeed-server-1.3-ubuntu22.04-x64.tar.gz
 cd nurseseed-auth
 sha256sum --check SHA256SUMS
 ```
@@ -66,14 +73,15 @@ sudo journalctl -u nurseseed-cert.service -n 30
 
 ### 初始化、升级与备份
 
-安装时会提示输入至少 14 个字符的独立管理口令，没有默认密码。非交互模式可使用 `sudo env NURSE_ADMIN_PASSWORD_FILE=/root/nurseseed-pass bash deploy.sh ...`，文件必须只包含口令，归 root 所有且权限为 0600 或 0400。请使用受保护的临时文件，在安全记录口令后妥善清除明文副本。不要把口令直接放进命令行。
+首次安装设置固定管理员账号和密码。账号使用 3 至 32 位英文字母、数字、点、短横线或下划线。密码为 12 至 128 个字符，没有默认密码。旧版未设置用户名的服务器升级后使用 admin 和原密码登录，建议立即修改。非交互模式可使用 `sudo env NURSE_ADMIN_USERNAME=your_admin NURSE_ADMIN_PASSWORD_FILE=/root/nurseseed-pass bash deploy.sh ...`，文件必须只包含口令，归 root 所有且权限为 0600 或 0400。请使用受保护的临时文件，在安全记录口令后妥善清除明文副本。不要把口令直接放进命令行。
 
 部署脚本会先检查站点和专用文件冲突，再安装服务环境和运行本地测试。脚本使用 `/opt/nurseseed-auth`、`/etc/nurseseed`、`/var/lib/nurseseed`、`/var/www/nurseseed-acme`、`/etc/nginx/conf.d/nurseseed-auth.conf` 和同名 systemd 服务。不会修改默认站点。更新时，备份数据库及配置后使用相同地址和相同证书模式重跑部署命令，原来的管理口令与数据保留。站点配置由脚本生成，手工修改前应另外备份。
 
 ```bash
 sudo systemctl status nurseseed-auth.service
 sudo nginx -t
-sudo /opt/nurseseed-auth/venv/bin/python /opt/nurseseed-auth/app.py passwd
+# 仅管理员忘记凭据时运行后续命令以重置账号和密码。
+sudo /opt/nurseseed-auth/venv/bin/python /opt/nurseseed-auth/app.py passwd --username your_admin
 sudo chown root:nurseseed-auth /etc/nurseseed/config.json
 sudo chmod 0640 /etc/nurseseed/config.json
 sudo systemctl restart nurseseed-auth.service
