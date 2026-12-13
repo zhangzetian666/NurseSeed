@@ -297,7 +297,7 @@ pages.stats = () => {
     ) +
     `<div class="stack">${
       !d
-        ? `<div class="card empty">${badge('sheet', 1)}<h2>选择一份已脱敏的数据表</h2><p>首行为字段名，每行一个观测。支持 .xlsx、.xls、.csv 和 .tsv。</p><p>最多 5 万行、250 列、20 MB。会拦截常见身份字段，仍须人工检查。</p></div>${p.analysis ? `<div class="card text">上次保存的汇总\n${esc(p.analysis)}</div>` : ''}`
+        ? `<div class="card empty">${badge('sheet', 1)}<h2>选择一份已脱敏的数据表</h2><p>首行为字段名，每行一个观测。支持 .xlsx、${window.nurseWeb ? '' : '.xls、'}.csv 和 .tsv。</p><p>最多 5 万行、250 列、20 MB。会拦截常见身份字段，仍须人工检查。</p></div>${p.analysis ? `<div class="card text">上次保存的汇总\n${esc(p.analysis)}</div>` : ''}`
         : `<section class="card stack"><div class="between wrap"><h3>${esc(d.name)}　${tag(d.n + ' 行 · ' + d.cols.length + ' 列', 'green')}</h3><div class="pillset">${btn('导出异常清单', 'issues', '', 'download', 'chip')}${btn('移除表格', 'unload', '', 'x', 'chip')}</div></div>${table(
             ['变量', '推断类型', '不同值', '缺失', '待复核（含缺失）'],
             d.cols.map((c) => [
@@ -371,7 +371,8 @@ actions.suggest = () => {
   render();
   modal(methods[n], note(s));
 };
-actions.run = () => {
+actions.run = async () => {
+  if (window.nurseWeb) await window.nurseWeb.statistics();
   let d = dataset();
   d.result = analyze(d);
   render();

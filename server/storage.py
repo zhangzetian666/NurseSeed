@@ -17,6 +17,7 @@ ZONE = timezone(timedelta(hours=8))
 PAGE_SIZE = 20
 AUDIT_LIMIT = 10000
 WEEK = 7 * 86400
+PLATFORM_LABELS = {"windows": "Windows", "android": "Android", "web": "网页端"}
 BAD_LOGIN = "手机号未授权、已停用或已到期，请联系管理员。"
 BAD_SESSION = "登录已过期、已被撤销或设备不匹配，请重新登录。"
 RATE_LIMITED = "尝试次数过多，请稍后再试或联系管理员。"
@@ -73,6 +74,20 @@ def clean_note(text):
     return text.strip()
 
 
+DEVICE_SCHEMA = """
+CREATE TABLE IF NOT EXISTS devices(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  account INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  slot INTEGER NOT NULL CHECK(slot IN (1,2)),
+  fingerprint BLOB NOT NULL,
+  platform TEXT NOT NULL CHECK(platform IN ('windows','android','web')),
+  name_enc BLOB NOT NULL,
+  bound INTEGER NOT NULL, seen INTEGER NOT NULL,
+  token BLOB UNIQUE, expires INTEGER NOT NULL,
+  UNIQUE(account,slot), UNIQUE(account,fingerprint)
+);
+"""
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS accounts(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -82,17 +97,7 @@ CREATE TABLE IF NOT EXISTS accounts(
   created INTEGER NOT NULL,
   note_enc BLOB, expires_at INTEGER NOT NULL DEFAULT 0
 );
-CREATE TABLE IF NOT EXISTS devices(
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  account INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
-  slot INTEGER NOT NULL CHECK(slot IN (1,2)),
-  fingerprint BLOB NOT NULL,
-  platform TEXT NOT NULL CHECK(platform IN ('windows','android')),
-  name_enc BLOB NOT NULL,
-  bound INTEGER NOT NULL, seen INTEGER NOT NULL,
-  token BLOB UNIQUE, expires INTEGER NOT NULL,
-  UNIQUE(account,slot), UNIQUE(account,fingerprint)
-);
+""" + DEVICE_SCHEMA + """
 CREATE TABLE IF NOT EXISTS operators(
   id INTEGER PRIMARY KEY AUTOINCREMENT, seed BLOB, revision BLOB NOT NULL UNIQUE,
   username_tag BLOB NOT NULL UNIQUE, username_enc BLOB NOT NULL, password_enc BLOB NOT NULL,
@@ -120,6 +125,7 @@ class Store:
             db.executescript(SCHEMA)
         # Existing databases retain all bindings. Old authorizations have no deadline.
         with self.connection(True) as db:
+            self._migrate_devices(db)
             columns = {r["name"] for r in db.execute("PRAGMA table_info(accounts)")}
             if "note_enc" not in columns:
                 db.execute("ALTER TABLE accounts ADD COLUMN note_enc BLOB")
@@ -142,6 +148,23 @@ class Store:
                     db.execute("INSERT INTO operators VALUES(1,?,?,?,?,?,0)",
                                (owner["seed"], owner["revision"], tag, owner["username_enc"], owner["password_enc"]))
                 db.execute("DROP TABLE administrator")
+
+    @staticmethod
+    def _migrate_devices(db):
+        # SQLite cannot alter a CHECK constraint in place. Rebuild atomically and
+        # preserve the high-water mark so stale forms never refer to a recycled id.
+        schema = db.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='devices'").fetchone()[0]
+        if "'web'" in schema.lower():
+            return
+        seq = db.execute("SELECT seq FROM sqlite_sequence WHERE name='devices'").fetchone()
+        db.execute("ALTER TABLE devices RENAME TO devices_before_web")
+        db.execute(DEVICE_SCHEMA)
+        db.execute("""INSERT INTO devices(id,account,slot,fingerprint,platform,name_enc,bound,seen,token,expires)
+                      SELECT id,account,slot,fingerprint,platform,name_enc,bound,seen,token,expires
+                      FROM devices_before_web""")
+        db.execute("DROP TABLE devices_before_web")
+        if seq:
+            db.execute("UPDATE sqlite_sequence SET seq=MAX(seq,?) WHERE name='devices'", (seq[0],))
 
     def tag(self, purpose, value):
         return hmac.digest(self.mac_key, (purpose + "\0" + value).encode(), "sha256")
@@ -270,7 +293,7 @@ class Store:
         masked = None
         if isinstance(phone, str) and re.fullmatch(r"1[3-9][0-9]{9}", phone):
             masked = self.encrypt(phone[:3] + "****" + phone[-4:])
-        if platform not in ("windows", "android"):
+        if not isinstance(platform, str) or platform not in PLATFORM_LABELS:
             platform = ""
         event = db.execute("INSERT INTO audit(ts,masked_enc,action,platform,success,actor_enc) VALUES(?,?,?,?,?,?)",
                            (int(time.time()), masked, EVENTS[action], platform, int(success),
@@ -321,8 +344,8 @@ class Store:
         phone = phone_number(data.get("phone"))
         identity = device_id(data.get("deviceId"))
         name, platform = data.get("deviceName"), data.get("platform")
-        if platform not in ("windows", "android"):
-            raise Refused("请使用 Windows 或 Android 客户端。")
+        if not isinstance(platform, str) or platform not in PLATFORM_LABELS:
+            raise Refused("不支持的登录平台。")
         if not isinstance(name, str) or not name.isprintable() or not 1 <= len(name.strip()) <= 64:
             raise Refused("设备名称需要 1 至 64 个可显示的字符。")
         self.rate("login-phone", phone, 12, 300)
@@ -359,7 +382,7 @@ class Store:
             self.record(db, "login", phone, platform)
             return {"token": token, "phone": phone, "expiresAt": expires}
 
-    def session(self, data, authorization, logout=False):
+    def session(self, data, authorization, logout=False, *, web=False):
         auth = re.fullmatch(r"Bearer ([A-Za-z0-9_-]{43})", authorization, re.IGNORECASE | re.ASCII)
         if not auth:
             raise Refused(BAD_SESSION, 401)
@@ -369,8 +392,8 @@ class Store:
             found = db.execute("""SELECT d.*, a.phone_enc, a.expires_at FROM devices d JOIN accounts a ON a.id=d.account
                                WHERE token=? AND expires>? AND enabled=1 AND (a.expires_at=0 OR a.expires_at>?)""",
                                (self.tag("token", auth[1]), now, now)).fetchone()
-            if not found or not hmac.compare_digest(found["fingerprint"],
-                                                    self.tag(f"device:{found['account']}", identity)):
+            if (not found or (found["platform"] == "web") != web
+                    or not hmac.compare_digest(found["fingerprint"], self.tag(f"device:{found['account']}", identity))):
                 raise Refused(BAD_SESSION, 401)
             if logout:
                 db.execute("UPDATE devices SET token=NULL,expires=0 WHERE id=?", (found["id"],))
@@ -490,6 +513,7 @@ class Store:
         devices = db.execute("""SELECT COUNT(*) AS devices,
             COUNT(CASE WHEN expires>? THEN 1 END) AS sessions,
             COUNT(CASE WHEN platform='windows' THEN 1 END) AS windows,
+            COUNT(CASE WHEN platform='web' THEN 1 END) AS web,
             COUNT(CASE WHEN platform='android' THEN 1 END) AS android FROM devices""", (now,)).fetchone()
         return dict(counts) | dict(devices)
 
@@ -541,7 +565,7 @@ class Store:
                     logs.append(dict(time=row["ts"], action=row["action"], actor=actor, success=bool(row["success"]),
                                      result="成功" if row["success"] else "失败",
                                      phone=self.decrypt(row["masked_enc"]) if row["masked_enc"] else "—",
-                                     device=row["platform"].capitalize() or "—"))
+                                     device=PLATFORM_LABELS.get(row["platform"], "—")))
             elif view in ("accounts", "devices"):
                 params = dict(now=now, soon=now + WEEK, uid=uid, offset=offset, limit=PAGE_SIZE)
                 source = " FROM accounts a"

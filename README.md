@@ -1,14 +1,28 @@
-# 护研智核 · NurseSeed 1.4
+# 护研智核 · NurseSeed 网页版和授权服务 1.5
 
-面向护理科研与教学的 Windows x64 和 Android 工作台，配套手机号授权管理后台。另附独立的微信小程序 [nursebuddy](nursebuddy/) 和 [52 份 Word 资料](nursebuddy/resources/README.md)。微信小程序需自行绑定 AppID 并发布。
+面向护理科研与教学的浏览器、Windows x64 和 Android 工作台，配套手机号授权管理后台。另附独立的微信小程序 [nursebuddy](nursebuddy/) 和 [52 份 Word 资料](nursebuddy/resources/README.md)。微信小程序需自行绑定 AppID 并发布。
+
+## 网页版
+
+在电脑或手机上用新版浏览器访问 `https://你的服务地址/app/`。从网站根路径也可以进入。管理入口保留在 `/admin`。Windows 和 Android 可继续使用 1.4 安装包。
+
+登录表单随首页返回，浏览器同时预取科研工具，验证通过才启动工作台。统计、文档和 PPT 导出组件按需加载。遇到超时可在原浏览器重试。若通过代理访问明显偏慢，可仅将本站设为直连。不要清除站点数据，以免丢失本地项目或占用新设备名额。
+
+![网页端登录](docs/web-login.png)
+
+网页版复用现有的项目、文献、统计、写作、模板和资料库。支持 CSV、TSV、XLSX、题录和图片导入、Word 和 PPTX 下载，PDF 可在浏览器打印时另存。原始表格只在页面内存处理。网页项目按账号在浏览器本地加密保存，请在清除站点数据前导出成果。浏览器、电脑客户端和安卓应用之间不自动同步项目。
+
+- 用户登录及文献索引请求使用同源 HTTPS 服务。检索词会转交所选公共索引。模型调用在确认后由浏览器直连用户配置的 HTTPS 服务，需允许跨域访问。密钥仅保留在本次页面会话，刷新后重新输入。
+- [网页版首页](docs/web-home.png) · [手机浏览器](docs/web-mobile.png) · [安装与升级](server/README.md)。完整的 Ubuntu 包含网页客户端。`NurseSeed-web-1.5.zip` 只包含静态资源，需配合同源 1.5 授权 API 使用。
+- 运行 `python scripts/web_assets.py` 构建网页。安装服务端 Python 依赖、Node.js、Playwright 和 Edge 后依次执行 `node tests/web-files.cjs`、`node tests/web-start.cjs` 和 `node tests/web.cjs`。可设置环境变量 `PYTHON` 指向 Python 解释器。后两项共用 127.0.0.1 的 18996 端口、临时测试库和模拟文献响应。
 
 ## 手机号登录
 
-管理员在后台添加手机号并设置有效期。用户打开 Windows 或 Android 1.4 客户端，输入已授权的 11 位大陆手机号即可登录。无需密码、验证码或短信。未授权、停用和过期的手机号均无法登录。
+管理员在后台添加手机号并设置有效期。用户打开网页版、Windows 或 Android 1.4 客户端，输入已授权的 11 位大陆手机号即可登录。无需密码、验证码或短信。未授权、停用和过期的手机号均无法登录。
 
 **手机号直接登录无法证明号码归属。** 知道有效手机号的人在有空余设备名额时也可以登录。请控制名单的知悉范围，避免使用真实患者信息。在需要核验使用者身份的环境中，应另行接入身份验证。
 
-Windows 和 Android 共用两个绑定名额，同一设备重复登录不多占名额。换机时先在后台「设备管理」中解绑旧设备，再在新设备上输入手机号。退出登录、强制下线、会话过期都会保留绑定。要阻止再次登录，请停用该手机号。
+网页、Windows 和 Android 共用两个绑定名额。不同浏览器分别计数，同一设备重复登录不多占名额。换机时先在后台「设备管理」中解绑旧设备，再在新设备上输入手机号。退出登录、强制下线、会话过期都会保留绑定。要阻止再次登录，请停用该手机号。
 
 用户会话最长 30 天，且不超过授权期限。客户端在启动和恢复前台时检查授权，在前台每 45 秒重新验证一次。停用后，服务端立即撤销该号码的全部会话，客户端下次验证时退出。失去连接时可以重新连接。
 
@@ -19,7 +33,7 @@ Windows 和 Android 共用两个绑定名额，同一设备重复登录不多占
 - **多人管理**　主管理员登录后，打开「管理员设置」→「添加管理员」，填写同事的独立账号、初始密码和自己的当前密码。仅主管理员可增删普通管理员。每位管理员都可管理授权和设备、查看日志、修改自己的账号和密码。删除管理员或修改其登录信息会撤销该账号的全部管理会话。
 - **授权名单**　支持单条添加或一次粘贴最多 100 个号码，可备注科室、按尾号或备注搜索、筛选状态及延长有效期。有效期留空代表长期，填写日期则有效至该日结束（北京时间）。
 - **操作日志**　保留最近 10,000 条记录，显示操作时间、操作人、掩码手机号、操作、平台和结果。用户端登录与退出单独标记。
-- [Windows 本机体验与 Android USB 联调](tests/localdemo/README.md)使用独立的本机授权库。正式版两端构建时需指定同一个 HTTPS 服务地址，见 [Ubuntu 部署和管理](server/README.md)。请同步升级后台和两端客户端至 1.4。
+- [Windows 本机体验与 Android USB 联调](tests/localdemo/README.md)使用独立的本机授权库。正式版两端构建时需指定同一个 HTTPS 服务地址，见 [Ubuntu 部署和管理](server/README.md)。浏览器登录需先将后台升级至 1.5。
 - 设备以系统用户或应用安装生成的随机 ID 计数，清除应用数据或重装可能要先解绑。不能凭此标识验证物理硬件。后台控制的是新版客户端的授权会话，旧版单机程序和已经导出的本地文件不会被远程禁用。
 
 [后台登录](docs/admin-login.png) · [设备列表](docs/admin-devices.png) · [管理员设置](docs/admin-settings.png) · [操作日志](docs/admin-logs.png) · [手机管理页面](docs/admin-mobile.png)
@@ -80,7 +94,7 @@ node tests/localdemo/check.cjs
 ./tests/smoke.ps1 -Published -Online
 
 # 在已安装 server/requirements.txt 的环境中执行
-python -m unittest discover -s server -p test_auth.py
+python -m unittest discover -s server -p "test_*.py"
 python tests/AccessCheck/check.py
 python scripts/package-server.py
 ```

@@ -100,9 +100,9 @@
         {% elif selected=='devices' %}
         <section class="metrics" aria-label="设备概览">
           {{metric('已绑定设备',totals.devices,'device','blue')}}
-          {{metric('有效会话',totals.sessions,'activity','green')}}
           {{metric('Windows',totals.windows,'laptop','violet')}}
           {{metric('Android',totals.android,'phone','amber')}}
+          {{metric('网页端',totals.web,'browser','green')}}
         </section>
         {% endif %}
         <section class="sheet records">
@@ -131,8 +131,8 @@
             </div>
           </footer>
         </section>
-        {% if selected=='accounts' %}<p class="hint">{{icon('device',16)}}用户输入已授权的手机号即可登录。每个手机号最多绑定 2 台设备，Windows 和 Android 合并计算。</p>{% endif %}
-        {% if selected=='devices' %}<p class="hint">{{icon('warn',16)}}强制下线保留绑定，解绑释放名额。如需阻止再次登录，请在手机号管理中停用该号码。</p>{% endif %}
+        {% if selected=='accounts' %}<p class="hint">{{icon('device',16)}}每个手机号在 Windows、Android 和网页端合计最多绑定 2 台设备。不同浏览器或浏览器配置分别占用名额。</p>{% endif %}
+        {% if selected=='devices' %}<p class="hint">{{icon('warn',16)}}当前有效会话 {{totals.sessions}} 个。强制下线保留绑定，解绑释放名额。如需阻止再次登录，请在手机号管理中停用该号码。</p>{% endif %}
       {% endif %}
     </main>
   </div>

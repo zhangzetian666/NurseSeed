@@ -11,7 +11,7 @@ from unittest.mock import patch
 from cryptography.fernet import Fernet
 from werkzeug.security import generate_password_hash
 
-from app import create_app
+from app import WEB_COOKIE, create_app, require_web_session
 from storage import TOKEN_TTL, ADMIN_TTL, Refused
 
 ORIGIN = "https://example.test"
@@ -44,6 +44,13 @@ class AuthTests(unittest.TestCase):
         return self.client.post("/api/logout" if logout else "/api/session", base_url=ORIGIN,
                                 headers={"Authorization": f"Bearer {token}"},
                                 json={"deviceId": f"{number:032x}"})
+
+    def web(self, action, number=1, client=None, **extra):
+        body = {"deviceId": f"{number:032x}"}
+        if action == "login":
+            body.update(phone=PHONE, deviceName="演示浏览器")
+        return (client or self.client).post("/api/web/" + action, base_url=ORIGIN,
+                                            headers={"Origin": ORIGIN}, json=body | extra)
 
     def admin(self, path="/admin", **params):
         if params:
@@ -112,6 +119,97 @@ class AuthTests(unittest.TestCase):
         self.assertEqual(self.status(renewed).status_code, 401)
         self.assertEqual(self.store.overview()["totals"]["sessions"], 0)
 
+    def test_web_cookie_and_proxy(self):
+        self.app.post("/proxy-test")(require_web_session)
+
+        def proxy(**headers):
+            return self.client.post("/proxy-test", base_url=ORIGIN, headers=headers, json={})
+
+        good = {"Origin": ORIGIN, "X-Nurse-Device": f"{1:032x}"}
+        self.assertEqual(proxy(**good).status_code, 401)
+        login = self.web("login")
+        self.assertEqual(login.status_code, 200)
+        self.assertEqual(set(login.json), {"phone", "expiresAt"})
+        self.assertEqual(login.json["phone"], PHONE)
+        self.assertEqual(login.headers["Cache-Control"], "no-store")
+        self.assertEqual(WEB_COOKIE, "__Host-nurse-web")
+        cookie = self.client.get_cookie(WEB_COOKIE, domain="example.test")
+        self.assertTrue(cookie.secure and cookie.http_only and cookie.origin_only)
+        self.assertEqual((cookie.path, cookie.same_site, cookie.max_age), ("/", "Strict", TOKEN_TTL))
+        self.assertNotIn(cookie.value, login.text)
+        self.assertEqual(self.web("session").json, login.json)
+        self.assertEqual(self.web("session", 2).status_code, 401)
+        self.assertEqual(proxy(**good).json, login.json)
+        self.assertEqual(proxy(Origin=ORIGIN).status_code, 401)
+        self.assertEqual(proxy(**(good | {"X-Nurse-Device": f"{2:032x}"})).status_code, 401)
+        self.assertEqual(proxy(**(good | {"Origin": "https://other.test"})).status_code, 403)
+        self.assertEqual(self.status(cookie.value).status_code, 401)
+        self.assertEqual(self.web("logout").json, {"ok": True})
+        self.assertIsNone(self.client.get_cookie(WEB_COOKIE, domain="example.test"))
+        self.client.set_cookie(WEB_COOKIE, cookie.value, domain="example.test")
+        self.assertEqual(self.web("session").status_code, 401)
+        self.assertEqual(proxy(**good).status_code, 401)
+        self.assertEqual(self.store.overview()["totals"]["web"], 1)
+        self.assertEqual(self.store.overview()["totals"]["sessions"], 0)
+        self.assertNotIn(cookie.value.encode(), self.db.read_bytes())
+
+    def test_web_request_boundary(self):
+        body = dict(phone=PHONE, deviceName="演示浏览器", deviceId=f"{1:032x}")
+        for path in ("/api/web/login", "/api/web/session", "/api/web/logout"):
+            for headers in ({}, {"Origin": "null"}, {"Origin": "https://other.test"}):
+                self.assertEqual(self.client.post(path, base_url=ORIGIN, headers=headers, json=body).status_code, 403)
+            self.assertEqual(self.client.post(path, base_url=ORIGIN, headers={"Origin": ORIGIN},
+                                              data=body).status_code, 415)
+            self.assertEqual(self.client.post(path, base_url=ORIGIN, headers={"Origin": ORIGIN},
+                                              json=[]).status_code, 400)
+            self.assertEqual(self.client.get(path, base_url=ORIGIN).status_code, 405)
+        self.assertEqual(self.login(platform="web").status_code, 400)
+        native = self.login().json["token"]
+        self.client.set_cookie(WEB_COOKIE, native, domain="example.test")
+        self.assertEqual(self.web("session").status_code, 401)
+        self.assertEqual(self.web("logout").status_code, 401)
+        self.assertEqual(self.status(native).status_code, 200)
+        self.assertEqual(self.web("login", platform="windows").status_code, 409)
+        self.assertEqual(self.web("login", 2, platform="windows").status_code, 200)
+        self.assertEqual(self.store.overview()["totals"]["web"], 1)
+
+    def test_three_platforms_shared_slots(self):
+        self.signin()
+        self.assertEqual(self.login().status_code, 200)
+        self.assertEqual(self.web("login", 2).status_code, 200)
+        self.assertEqual(self.web("login", 2).status_code, 200)
+        self.assertEqual(self.login(3, "android").status_code, 409)
+        self.assertEqual(self.web("login", 3).status_code, 409)
+        self.assertEqual(self.web("session", 2).status_code, 200)
+        devices = self.store.overview(view="devices")
+        self.assertEqual(devices["totals"]["full"], 1)
+        self.assertEqual(devices["totals"]["web"], 1)
+        browser = next(d for d in devices["devices"] if d["platform"] == "web")
+        self.assertIn("网页端", self.admin("/admin?view=devices").text)
+        self.assertIn("网页端", self.admin("/admin?view=logs").text)
+        self.assertIn("演示浏览器", self.admin().text)
+        self.users("unbind", uid=self.uid, device=browser["id"])
+        self.assertEqual(self.web("session", 2).status_code, 401)
+        self.assertEqual(self.login(3, "android").status_code, 200)
+        self.assertEqual(self.web("login", 2).status_code, 409)
+
+    def test_web_deadline_and_revocation(self):
+        self.store.manage(self.uid, "update", expires="2032-01-31")
+        end = datetime(2032, 2, 1, tzinfo=timezone(timedelta(hours=8)))
+        with patch("storage.time.time", return_value=int(end.timestamp()) - 60) as now:
+            response = self.web("login")
+            self.assertEqual(response.json["expiresAt"], int(end.timestamp()))
+            self.assertEqual(self.web("session").status_code, 200)
+            now.return_value += 60
+            self.assertEqual(self.web("session").status_code, 401)
+            self.assertEqual(self.web("login").status_code, 401)
+            self.store.manage(self.uid, "extend", days=1)
+            self.assertEqual(self.web("session").status_code, 401)
+            self.assertEqual(self.web("login").status_code, 200)
+            self.store.manage(self.uid, "disable")
+            self.assertEqual(self.web("session").status_code, 401)
+            self.assertEqual(self.web("login").status_code, 401)
+
     def test_concurrent_final_slot(self):
         self.assertEqual(self.login().status_code, 200)
         gate = Barrier(8)
@@ -119,6 +217,8 @@ class AuthTests(unittest.TestCase):
         def enter(idx):
             client = self.app.test_client()
             gate.wait(timeout=5)
+            if idx % 2 == 0:
+                return self.web("login", idx, client=client).status_code
             return self.login(idx, "android", client=client).status_code
 
         with ThreadPoolExecutor(max_workers=8) as pool:
@@ -415,6 +515,43 @@ class AuthTests(unittest.TestCase):
         self.client = app.test_client()
         self.assertEqual(self.status(token).status_code, 200)
         self.assertEqual(self.login().status_code, 200)
+
+    def test_migrate_two_platform_database(self):
+        win = self.login().json["token"]
+        android = self.login(2, "android").json["token"]
+        with self.store.connection(True) as db:
+            # Recreate the two-platform CHECK used in the previous deployment.
+            db.execute("ALTER TABLE devices RENAME TO new_devices")
+            db.execute("""CREATE TABLE devices(
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              account INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+              slot INTEGER NOT NULL CHECK(slot IN (1,2)), fingerprint BLOB NOT NULL,
+              platform TEXT NOT NULL CHECK(platform IN ('windows','android')),
+              name_enc BLOB NOT NULL, bound INTEGER NOT NULL, seen INTEGER NOT NULL,
+              token BLOB UNIQUE, expires INTEGER NOT NULL,
+              UNIQUE(account,slot), UNIQUE(account,fingerprint))""")
+            db.execute("INSERT INTO devices SELECT * FROM new_devices")
+            db.execute("DROP TABLE new_devices")
+            db.execute("UPDATE sqlite_sequence SET seq=55 WHERE name='devices'")
+            original = db.execute("SELECT * FROM devices ORDER BY id").fetchall()
+        for _ in range(2):
+            self.app = create_app(dict(CONFIG), self.db)
+            self.store = self.app.extensions["auth_store"]
+            self.client = self.app.test_client()
+            with self.store.connection() as db:
+                self.assertTrue(db.execute("SELECT * FROM devices ORDER BY id").fetchall() == original)
+                self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
+            self.assertEqual(self.status(win).status_code, 200)
+            self.assertEqual(self.status(android, 2).status_code, 200)
+            self.assertEqual(self.web("login", 3).status_code, 409)
+        self.store.manage(self.uid, "unbind", 2)
+        self.assertEqual(self.web("login", 3).status_code, 200)
+        browser = next(d for d in self.store.overview(view="devices")["devices"] if d["platform"] == "web")
+        self.assertGreater(browser["id"], 55)
+        self.assertEqual(self.status(android, 2).status_code, 401)
+        self.assertEqual(self.status(win).status_code, 200)
+        self.store.manage(self.uid, "delete", confirm=PHONE[-4:])
+        self.assertEqual(self.store.overview()["totals"]["devices"], 0)
 
     def test_batch_update_and_search(self):
         self.signin()

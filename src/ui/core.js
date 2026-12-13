@@ -19,12 +19,13 @@ let seq = 0,
   hasKey = false,
   QA = false;
 function host(op, fields = {}) {
+  if (window.nurseWeb) return window.nurseWeb.request(op, fields);
   return new Promise((resolve, reject) => {
     pending.set(++seq, { resolve, reject });
     window.chrome.webview.postMessage({ id: seq, op, ...fields });
   });
 }
-window.chrome.webview.addEventListener('message', ({ data: { id, error, value } }) => {
+if (!window.nurseWeb) window.chrome.webview.addEventListener('message', ({ data: { id, error, value } }) => {
   const h = pending.get(id);
   if (!h) return;
   pending.delete(id);
@@ -348,7 +349,7 @@ actions.remove = (id) =>
 actions.help = () =>
   modal(
     '使用护研智核',
-    `<p>在首页点击「新建科研任务」。完成六步后，从任务卡进入选题，选好研究问题后检索文献，再导入脱敏数据、生成文稿和 PPT。</p>${note('本地模式提供规则、模板和可复算的统计工具。科研助手可以另接兼容接口，每次发送前可预览。')}<p>项目在当前 Windows 用户的本地应用数据目录 NurseSeed 下加密存储。原始表格仅在本次会话内保留。导出文件可自由编辑，请自行妥善保管。</p><p>本工具用于研究和教学。研究设计、临床内容、伦理与版权均需专业人员复核。</p>`,
+    `<p>在首页点击「新建科研任务」。完成六步后，从任务卡进入选题，选好研究问题后检索文献，再导入脱敏数据、生成文稿和 PPT。</p>${note('本地模式提供规则、模板和可复算的统计工具。科研助手可以另接兼容接口，每次发送前可预览。')}<p>${window.nurseWeb ? '项目仅在当前浏览器中加密保存。清除站点数据前请先导出。' : '项目在当前 Windows 用户的本地应用数据目录 NurseSeed 下加密存储。'}原始表格仅在本次会话内保留。导出文件可自由编辑，请自行妥善保管。</p><p>本工具用于研究和教学。研究设计、临床内容、伦理与版权均需专业人员复核。</p>`,
     goBtn('设置', 'settings') + primary('新建任务', 'start', '', 'plus'),
   );
 actions.profile = () =>
@@ -393,11 +394,12 @@ actions.saveProfile = () => {
   render();
 };
 pages.settings = () =>
-  `<div class="stack narrow">${title('设置', '护研智核 · NurseSeed 1.4　/　Windows x64')}${signedInPhone ? `<section class="card between"><div><h3>已登录 · ${esc(signedInPhone)}</h3><p>当前账号的项目仅保存在本机。</p></div>${btn('退出登录', 'logout', '', 'log-out')}</section>` : ''}<section class="card between"><div><h3>科研偏好</h3><p>${modes[S.mode]}　·　${roles[S.role]}　·　${levels[S.level]}</p></div>${btn('修改', 'profile', '', 'sliders-horizontal')}</section><section class="card stack"><h2>连接语言模型 ${tag(S.model ? '已配置' : '可选', 'green')}</h2>${note('兼容 Chat Completions。科研助手和 AI 演示只会在你确认后发送预览内容。请使用获准的服务，外部服务可能计费。')} ${field('接口根地址 · 包含 /v1，程序会追加 /chat/completions', inp('url', S.url, 'http://localhost:11434/v1'))}<div class="duo">${field('模型名称', inp('model', S.model, '按服务商提供的名称填写'))}${field('API 密钥 · 当前 Windows 用户加密保存', inp('key', '', hasKey ? '已保存，留空保持原值' : '本地服务可留空', 'type="password" autocomplete="off"'))}</div><div class="end">${btn('断开并清除密钥', 'disconnect')}${primary('保存设置', 'saveModel', '', 'save')}</div></section>${miniSettings()}${feedbackBox()}<section class="card"><h3>本机数据</h3><p>项目与设置位于 %LOCALAPPDATA%\\NurseSeed，使用 Windows 当前用户加密。切换账户或重装系统前请导出所需成果。导出的文件未加密。</p>${goBtn('查看操作记录', 'audit', 'history', 'link')}</section></div>`;
+  `<div class="stack narrow">${title('设置', window.nurseWeb ? '护研智核 · 网页版 1.5' : '护研智核 · NurseSeed 1.4　/　Windows x64')}${signedInPhone ? `<section class="card between"><div><h3>已登录 · ${esc(signedInPhone)}</h3><p>当前账号的项目仅保存在本机。</p></div>${btn('退出登录', 'logout', '', 'log-out')}</section>` : ''}<section class="card between"><div><h3>科研偏好</h3><p>${modes[S.mode]}　·　${roles[S.role]}　·　${levels[S.level]}</p></div>${btn('修改', 'profile', '', 'sliders-horizontal')}</section><section class="card stack"><h2>连接语言模型 ${tag(S.model ? '已配置' : '可选', 'green')}</h2>${note(window.nurseWeb ? '模型由浏览器直接访问，需支持 HTTPS 和跨域请求。请核对发送预览和服务费用。刷新或关闭网页后需重新填写密钥。' : '兼容 Chat Completions。科研助手和 AI 演示只会在你确认后发送预览内容。请使用获准的服务，外部服务可能计费。')} ${field('接口根地址 · 包含 /v1，程序会追加 /chat/completions', inp('url', S.url, window.nurseWeb ? 'https://api.example.com/v1' : 'http://localhost:11434/v1'))}<div class="duo">${field('模型名称', inp('model', S.model, '按服务商提供的名称填写'))}${field(window.nurseWeb ? 'API 密钥 · 仅当前标签页有效' : 'API 密钥 · 当前 Windows 用户加密保存', inp('key', '', hasKey ? '已保存，留空保持原值' : window.nurseWeb ? '服务无需密钥时可留空' : '本地服务可留空', 'type="password" autocomplete="off"'))}</div><div class="end">${btn('断开并清除密钥', 'disconnect')}${primary('保存设置', 'saveModel', '', 'save')}</div></section>${miniSettings()}${feedbackBox()}<section class="card"><h3>本机数据</h3><p>${window.nurseWeb ? '项目与设置在此浏览器中加密保存，不跨设备同步。清除站点数据或退出隐私浏览前，请先导出所需成果。' : '项目与设置位于 %LOCALAPPDATA%\\NurseSeed，使用 Windows 当前用户加密。切换账户或重装系统前请导出所需成果。'}导出的文件未加密。</p>${goBtn('查看操作记录', 'audit', 'history', 'link')}</section></div>`;
 actions.saveModel = async () => {
   const url = val('url').replace(/\/+$/, ''),
     model = val('model'),
     key = val('key');
+  if (window.nurseWeb) window.nurseWeb.target(url);
   let a = new URL(url);
   if (
     (a.protocol !== 'https:' &&
@@ -410,7 +412,7 @@ actions.saveModel = async () => {
   )
     throw Error('请检查接口地址与模型名。');
   if (key || S.url !== url) {
-    await host('credentials', { key });
+    await host('credentials', { key, url });
     hasKey = !!key;
   }
   S.url = url;
@@ -429,7 +431,7 @@ actions.disconnect = async () => {
 pages.audit = () =>
   title(
     '操作记录',
-    '当前 Windows 用户 · 最近 600 条本机记录',
+    window.nurseWeb ? '当前浏览器 · 最近 600 条记录' : '当前 Windows 用户 · 最近 600 条本机记录',
     btn('导出 CSV', 'auditCSV', '', 'download'),
   ) +
   `<div class="card">${table(

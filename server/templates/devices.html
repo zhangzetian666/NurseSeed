@@ -2,8 +2,8 @@
 {% for d in devices %}
 <article class="record devices">
   <div class="row">
-    <span class="avatar">{{icon('laptop' if d.platform=='windows' else 'phone',20)}}</span>
-    <div><strong>{{d.name}}</strong><small>{{'Windows' if d.platform=='windows' else 'Android'}}</small></div>
+    <span class="avatar">{{icon({'windows':'laptop','android':'phone','web':'browser'}[d.platform],20)}}</span>
+    <div><strong>{{d.name}}</strong><small>{{platform_labels[d.platform]}}</small></div>
   </div>
   <div><b>{{d.phone}}</b><small>{{d.note}}</small></div>
   <span class="tag {{'good' if d.online else 'soft'}}">{{'会话有效' if d.online else '已下线'}}</span>

@@ -1,5 +1,6 @@
-/* Android WebView only. Leave the Windows app and print renderer untouched. */
+/* Shared compact layout. Leave the Windows app and print renderer untouched. */
 @media screen {
+  .nurseMobile #bar .hubMenu { display: none; }
   html.nurseMobile {
     font-family: system-ui, 'Noto Sans CJK SC', sans-serif;
     font-size: 14px;

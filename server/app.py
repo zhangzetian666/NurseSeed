@@ -12,12 +12,15 @@ import secrets
 from urllib.parse import urlsplit
 
 from cryptography.fernet import Fernet
-from flask import Flask, request, session, render_template, redirect, url_for
+from flask import Flask, current_app, jsonify, request, session, render_template, redirect, url_for
 from werkzeug.exceptions import HTTPException
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from storage import Store, Refused, ADMIN_TTL, ZONE
+from literature import register_literature
+from storage import Store, Refused, ADMIN_TTL, BAD_SESSION, PLATFORM_LABELS, TOKEN_TTL, ZONE
 
+WEB_COOKIE = "__Host-nurse-web"
+WEB_COOKIE_FLAGS = dict(secure=True, httponly=True, samesite="Strict", path="/")
 CONFIG = Path(os.environ.get("NURSE_CONFIG", "/etc/nurseseed/config.json"))
 DATABASE = Path(os.environ.get("NURSE_DB", "/var/lib/nurseseed/auth.sqlite3"))
 MESSAGES = {
@@ -47,6 +50,31 @@ def check_origin(raw):
     return origin
 
 
+def web_body():
+    if request.method != "POST" or request.headers.get("Origin") != current_app.config["WEB_ORIGIN"]:
+        raise Refused("请从本站网页提交请求。", 403)
+    if request.mimetype != "application/json":
+        raise Refused("请发送 JSON 数据。", 415)
+    body = request.get_json()
+    if not isinstance(body, dict):
+        raise Refused("请发送 JSON 对象。")
+    return body
+
+
+def web_session(identity, *, logout=False):
+    token = request.cookies.get(WEB_COOKIE)
+    if not token or not identity:
+        raise Refused(BAD_SESSION, 401)
+    return current_app.extensions["auth_store"].session(
+        {"deviceId": identity}, "Bearer " + token, logout=logout, web=True)
+
+
+def require_web_session():
+    """Authenticate a same-origin JSON proxy request without exposing its cookie token."""
+    web_body()
+    return web_session(request.headers.get("X-Nurse-Device"))
+
+
 def create_app(config, database, *, local_demo=False):
     origin = check_origin(config["origin"])
     # This option belongs only to the Windows loopback test harness. The deployed
@@ -59,6 +87,7 @@ def create_app(config, database, *, local_demo=False):
     app = Flask(__name__)
     app.config.update(
         SECRET_KEY=store.tag("admin-cookie", config["admin_hash"]),
+        WEB_ORIGIN=config["origin"],
         MAX_CONTENT_LENGTH=16 * 1024,
         SESSION_COOKIE_NAME="__Host-nurse-admin",
         SESSION_COOKIE_SECURE=True, SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Strict",
@@ -67,7 +96,9 @@ def create_app(config, database, *, local_demo=False):
     )
     app.extensions["auth_store"] = store
     app.jinja_env.globals["password_min"] = password_min
+    app.jinja_env.globals["platform_labels"] = PLATFORM_LABELS
     app.json.ensure_ascii = False
+    register_literature(app, require_web_session)
 
     @app.template_filter("localtime")
     def localtime(epoch):
@@ -135,8 +166,30 @@ def create_app(config, database, *, local_demo=False):
         if not isinstance(body, dict):
             raise Refused("请发送 JSON 对象。")
         if login:
+            if body.get("platform") == "web":
+                raise Refused("网页端请使用网页登录入口。")
             return store.login(body)
         return store.session(body, request.headers.get("Authorization", ""), request.path == "/api/logout")
+
+    @app.post("/api/web/login")
+    def web_login():
+        body = web_body()
+        store.rate("login-ip", request.remote_addr or "unknown", 30, 300)
+        account = store.login({**body, "platform": "web"})
+        response = jsonify(phone=account["phone"], expiresAt=account["expiresAt"])
+        response.set_cookie(WEB_COOKIE, account["token"], max_age=TOKEN_TTL, **WEB_COOKIE_FLAGS)
+        return response
+
+    @app.post("/api/web/session")
+    @app.post("/api/web/logout")
+    def web_status():
+        body = web_body()
+        store.rate("session-ip", request.remote_addr or "unknown", 360, 60)
+        logout = request.path == "/api/web/logout"
+        response = jsonify(web_session(body.get("deviceId"), logout=logout))
+        if logout:
+            response.delete_cookie(WEB_COOKIE, **WEB_COOKIE_FLAGS)
+        return response
 
     @app.get("/")
     def home():

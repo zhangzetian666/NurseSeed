@@ -121,7 +121,7 @@ actions.resetMini = () =>
     render();
   });
 pages.mine = () =>
-  title('我的', '当前 Windows 用户 · 项目和偏好保存在本机', goBtn('设置', 'settings', 'settings-2')) +
+  title('我的', window.nurseWeb ? '项目和偏好保存在当前浏览器' : '当前 Windows 用户 · 项目和偏好保存在本机', goBtn('设置', 'settings', 'settings-2')) +
   `<div class="card between wrap"><div class="row"><span class="avatar">L${S.level}</span><div><h3>${roles[S.role]}</h3><small>${levels[S.level]}　·　${S.model ? '已配置模型' : '本地模式'}</small></div></div>${btn('修改偏好', 'profile', '', 'sliders-horizontal', 'soft')}</div><div class="trio mt">${[
     ['projects', '我的项目', S.projects.length, 'folders'],
     ['favorites', '我的收藏', S.favorites?.length || 0, 'star'],

@@ -7,8 +7,18 @@ let signedInPhone = '';
     ready = false,
     quitting = false,
     checkedAt = 0;
+  let slow;
+  function progress(message) {
+    clearTimeout(slow);
+    notice.textContent = message;
+    if (window.nurseWeb) {
+      slow = setTimeout(() => {
+        notice.textContent = message + ' 网络较慢，如使用代理，可尝试将本站设为直连。';
+      }, 5000);
+    }
+  }
   function lock(message, reconnect) {
-    closeModal();
+    if ($('modal').open) closeModal();
     document.querySelectorAll('dialog[open]').forEach((dialog) => dialog.close());
     document.body.classList.add('locked');
     $('root').inert = true;
@@ -19,6 +29,10 @@ let signedInPhone = '';
     notice.textContent = message;
   }
   async function enter(account) {
+    if (window.nurseWeb) {
+      progress('已验证，正在加载科研工具…');
+      await window.nurseWeb.workspace();
+    }
     signedInPhone = account.phone || '';
     const info = await host('init');
     QA = info.test;
@@ -35,10 +49,12 @@ let signedInPhone = '';
   async function check(login = false) {
     if (checking || quitting) return;
     checking = button.disabled = retry.disabled = true;
+    let authenticated = false;
     try {
       const phone = val('account');
       if (login && !/^1[3-9][0-9]{9}$/.test(phone)) throw Error('请核对 11 位手机号。');
-      if (login) notice.textContent = '正在登录…';
+      if (login) progress('正在登录…');
+      else if (window.nurseWeb && !ready) progress('正在检查登录状态…');
       const result = await host(login ? 'login' : 'session', login ? { phone } : {});
       if (quitting) return;
       checkedAt = Date.now();
@@ -46,15 +62,17 @@ let signedInPhone = '';
         if (ready) return location.reload();
         lock('', false);
       } else if (!ready) {
+        authenticated = true;
         await enter(result);
       } else {
         $('root').inert = false;
         document.body.classList.remove('locked');
       }
     } catch (err) {
-      lock(err.message, !login);
-      if (location.search.startsWith('?qa=1')) await host('finish', { text: err.stack || String(err) });
+      lock(err.message, !login || authenticated);
+      if (!window.nurseWeb && location.search.startsWith('?qa=1')) await host('finish', { text: err.stack || String(err) });
     } finally {
+      clearTimeout(slow);
       checking = button.disabled = retry.disabled = false;
     }
   }
@@ -82,6 +100,12 @@ let signedInPhone = '';
   document.addEventListener('visibilitychange', () => {
     if (ready && !QA && !document.hidden) {
       if (Date.now() - checkedAt > 45000) lock('正在重新验证账号…', false);
+      check();
+    }
+  });
+  if (window.nurseWeb) window.addEventListener('pageshow', (event) => {
+    if (event.persisted) {
+      if (ready) lock('正在重新验证账号…', false);
       check();
     }
   });

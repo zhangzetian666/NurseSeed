@@ -1,13 +1,14 @@
-// Native phones share the desktop data model and actions; layout enhancements are Android-only.
+// Browser and Android share the compact navigation, slide reader and swipe controls.
 (() => {
-  if (!window.NurseSeedAndroid) return;
+  if (!window.NurseSeedAndroid && !window.nurseWeb) return;
+  const narrow = window.nurseWeb ? matchMedia('(max-width: 959px)') : null;
   const html = document.documentElement,
     side = $('side'),
     frame = $('frame'),
     bar = $('bar'),
     view = $('view'),
     dialog = $('modal');
-  html.classList.add('nurseMobile');
+  html.classList.toggle('nurseMobile', !narrow || narrow.matches);
   const tabs = [
     ['home', '首页', 'house'],
     ['lit', '文献', 'book-open'],
@@ -27,7 +28,7 @@
   side.setAttribute('aria-label', '所有功能');
   function drawer(open) {
     html.classList.toggle('drawerOpen', open);
-    side.inert = !open;
+    side.inert = !open && (!narrow || narrow.matches);
     frame.inert = open;
     shade.hidden = !open;
     $('mobileMenu')?.setAttribute('aria-expanded', String(open));
@@ -37,6 +38,20 @@
     } else if (side.contains(document.activeElement)) $('mobileMenu')?.focus({ preventScroll: true });
   }
   drawer(false);
+  narrow?.addEventListener('change', () => {
+    html.classList.toggle('nurseMobile', narrow.matches);
+    drawer(false);
+    if (narrow.matches) refresh();
+    else {
+      if (reader.open) reader.close();
+      const extra = view.querySelector('.mobileTools');
+      if (extra) extra.replaceWith(...extra.lastChild.children);
+      $('mobileMenu')?.remove();
+      $('mobileClose')?.remove();
+      bar.querySelector('.mobileHeading')?.remove();
+      side.querySelectorAll('.extraMobileNav').forEach(el => el.remove());
+    }
+  });
   shade.addEventListener('click', () => drawer(false));
   side.addEventListener('click', (e) => {
     if (e.target.closest('button')) drawer(false);
@@ -87,6 +102,7 @@
   });
   let lastPage;
   function refresh() {
+    if (narrow && !narrow.matches) return;
     if (!$('side').querySelector('.brand') || $('mobileMenu')) return;
     html.dataset.mobilePage = page;
     bar.insertAdjacentHTML(
@@ -104,11 +120,11 @@
       .querySelector('.spacer')
       .insertAdjacentHTML(
         'beforebegin',
-        goBtn('我的收藏', 'favorites', 'star', 'nav') + goBtn('nursebuddy', 'buddy', 'library', 'nav'),
+        goBtn('我的收藏', 'favorites', 'star', 'nav extraMobileNav') + goBtn('nursebuddy', 'buddy', 'library', 'nav extraMobileNav'),
       );
     const hub = bar.querySelector('.hubMenu');
     if (hub)
-      hub.outerHTML = `<h2>${esc(page === 'home' ? '护研智核' : page === 'gallery' ? '医护模板' : names[page])}</h2>`;
+      hub.insertAdjacentHTML('beforebegin', `<h2 class="mobileHeading">${esc(page === 'home' ? '护研智核' : page === 'gallery' ? '医护模板' : names[page])}</h2>`);
     const active =
       page === 'ppt'
         ? 'gallery'
@@ -149,7 +165,7 @@
         resourceBlock.previousElementSibling.before(heading, taskGrid);
       }
     }
-    if (page === 'settings') {
+    if (page === 'settings' && !window.nurseWeb) {
       replaceLabel('.headline p', 'Windows x64', 'Android');
       replaceLabel('label:has(#key)', '当前 Windows 用户加密保存', '本机加密保存');
       replaceLabel(
@@ -175,6 +191,7 @@
     icons();
   }
   function addZoom(target) {
+    if (narrow && !narrow.matches) return;
     if (!target || target.querySelector('.mobileZoom')) return;
     target.insertAdjacentHTML(
       'beforeend',
@@ -182,6 +199,7 @@
     );
   }
   const syncDialog = () => {
+    if (narrow && !narrow.matches) return;
     if (dialog.open) {
       replaceLabel(
         '.stack > p:nth-of-type(2)',
@@ -209,6 +227,7 @@
   new MutationObserver(refresh).observe(bar, { childList: true });
   new MutationObserver(syncDialog).observe(dialog, { childList: true, subtree: true });
   new MutationObserver(() => {
+    if (narrow && !narrow.matches) return;
     if ($('liveDeck') && !$('liveDeck').querySelector('.mobileZoom')) {
       addZoom($('liveDeck'));
       icons();

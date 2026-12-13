@@ -100,7 +100,7 @@
   {% for d in a.devices %}
   <div class="section">
     <strong>{{d.name}}</strong>
-    <small>{{'Windows' if d.platform=='windows' else 'Android'}} · 上次验证 {{d.seen|localtime}}</small>
+    <small>{{platform_labels[d.platform]}} · 上次验证 {{d.seen|localtime}}</small>
     <small>{{'会话至 ' ~ (d.expires|localtime) if d.online else '已下线'}}</small>
     {{device_actions(d,a.id,'phone')}}
   </div>

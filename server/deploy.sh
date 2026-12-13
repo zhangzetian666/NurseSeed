@@ -127,10 +127,20 @@ PY
 fi
 "$python" -m pip install --disable-pip-version-check --only-binary=:all: "${pip_source[@]}" -r requirements.txt
 "$python" -m pip check
-"$python" -m unittest -q test_auth
-install -m 0644 app.py storage.py requirements.txt "$appdir/"
+"$python" -m unittest -q test_auth test_literature
+install -m 0644 app.py storage.py literature.py requirements.txt "$appdir/"
 install -m 0644 templates/*.html "$appdir/templates/"
 install -m 0644 static/admin.css "$appdir/static/"
+if [[ -s web/index.html ]]; then
+    # Install only generated client assets. Keep server code, secrets and the
+    # database outside the Nginx document root. Change the link as one operation.
+    install -d -m 0755 "$appdir/public"
+    bundle=$(mktemp -d "$appdir/client.XXXXXXXX")
+    chmod 0755 "$bundle"
+    install -m 0644 web/* "$bundle/"
+    ln -s "$bundle" "$bundle.link"
+    mv -Tf "$bundle.link" "$appdir/public/app"
+fi
 unset NURSE_CONFIG NURSE_DB
 if [[ ! -e $config/config.json ]]; then
     password=()
@@ -249,8 +259,33 @@ UNIT
     systemctl daemon-reload
     systemctl enable --now nurseseed-cert.timer
 fi
+web_block(){
+    [[ -s $appdir/public/app/index.html ]] || return 0
+    cat <<CLIENT
+    location = / { return 302 /app/; }
+    location = /app { return 301 /app/; }
+    location ^~ /app/ {
+        root $appdir/public;
+        index index.html;
+        autoindex off;
+        charset utf-8;
+        gzip on;
+        gzip_comp_level 5;
+        gzip_vary on;
+        gzip_types text/css application/javascript text/javascript image/svg+xml;
+        add_header Strict-Transport-Security "max-age=86400" always;
+        add_header Referrer-Policy "same-origin" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Content-Security-Policy "frame-ancestors 'none'; object-src 'none'" always;
+        add_header Cache-Control "private, no-cache" always;
+    }
+CLIENT
+}
 if [[ $kind == ip ]]; then verify=(-verify_ip "$host"); listen='443 ssl default_server'
 else verify=(-verify_hostname "$host"); listen='443 ssl'; fi
+if nginx -V 2>&1 | grep -q -- '--with-http_v2_module'; then
+    listen="$listen http2"
+fi
 openssl verify -untrusted "$cert" "${verify[@]}" "$cert"
 {
     if [[ $mode == --letsencrypt ]]; then http_block; else printf '%s\n' "$marker"; fi
@@ -265,6 +300,7 @@ server {
     error_log /dev/null crit;
     client_max_body_size 64k;
     add_header Strict-Transport-Security "max-age=86400" always;
+$(web_block)
     location / {
         proxy_pass http://127.0.0.1:8787;
         proxy_http_version 1.1;
@@ -279,3 +315,13 @@ NGINX
 } | configure_nginx
 curl --noproxy '*' --resolve "$host:443:127.0.0.1" -fsS -o /dev/null "https://$host/admin"
 printf '授权服务已就绪，管理入口 https://%s/admin\n' "$host"
+if [[ -s $appdir/public/app/index.html ]]; then
+    # nginx reload is asynchronous. The previous workers can still answer the
+    # first request with the old configuration when upgrading a 1.4 installation.
+    for attempt in {1..10}; do
+        if curl --noproxy '*' --resolve "$host:443:127.0.0.1" -fs -o /dev/null "https://$host/app/"; then break; fi
+        [[ $attempt != 10 ]] || fail '网页版入口尚未就绪，请核对 Nginx 配置。'
+        sleep 1
+    done
+    printf '浏览器入口 https://%s/app/\n' "$host"
+fi

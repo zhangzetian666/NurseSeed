@@ -39,7 +39,8 @@ function csvText(rows) {
   );
 }
 const csv = (name, rows) => saveText(name + '.csv', csvText(rows));
-function docFile(title, text) {
+async function docFile(title, text) {
+  if (window.nurseWeb) await window.nurseWeb.archive();
   const zip = new JSZip(),
     x = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
     o = 'http://schemas.openxmlformats.org/',
@@ -84,7 +85,7 @@ const word = async (name, text) => sendBlob(name.slice(0, 70) + '.docx', await d
 async function pdf(name, body) {
   $('print').innerHTML = `<h2>${esc(name)}</h2><small>${marking}　${today()}</small>${body}`;
   try {
-    if (window.NurseSeedAndroid) toast('请在系统打印界面选择「另存为 PDF」');
+    if (window.NurseSeedAndroid || window.nurseWeb) toast('请在系统打印界面选择「另存为 PDF」');
     if (await host('pdf', { name: name + '.pdf' })) toast('PDF 已保存');
   } finally {
     $('print').innerHTML = '';
@@ -363,6 +364,7 @@ actions.docExport = () => word(p.topic.slice(0, 36) + ' · ' + docName(), storeD
 actions.docPDF = () => pdf(docName(), `<div class="text">${esc(storeDraft())}</div>`);
 actions.pack = async () => {
   storeDraft();
+  if (window.nurseWeb) await window.nurseWeb.archive();
   let z = new JSZip(),
     list = [];
   for (let [k, v] of Object.entries(p.docs)) {
@@ -606,6 +608,7 @@ function chunks(s) {
   return parts;
 }
 async function slidesFile() {
+  if (window.nurseWeb) await window.nurseWeb.presentation();
   let ppt = new PptxGenJS();
   ppt.layout = 'LAYOUT_WIDE';
   ppt.author = 'NurseSeed';
