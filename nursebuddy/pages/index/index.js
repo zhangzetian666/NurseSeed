@@ -14,7 +14,7 @@ function store(key, value) {
   try { wx.setStorageSync(key, value); return true; }
   catch (_) { toast('本机空间不足，未保存更改'); return false; }
 }
-const moveFirst = (id, ids) => [id, ...ids.filter((other) => other !== id)];
+const moveFirst = (id, ids) => [id].concat(ids.filter((other) => other !== id));
 const scroll = (scrollTop = 0) => wx.pageScrollTo({ scrollTop, duration: 0 });
 const newSearch = () => ({ papers: [], paperErrors: [], paperBusy: false, paperSent: false, openPaper: -1 });
 const snippet = (text, size) => text.length > size ? text.slice(0, size) + '…' : text;
@@ -155,14 +155,14 @@ Page({
     const id = e.currentTarget.dataset.id;
     if (!lib.lookup(id)) return;
     const before = this.data.likes;
-    const likes = before.includes(id) ? before.filter((k) => k !== id) : [id, ...before];
+    const likes = before.includes(id) ? before.filter((k) => k !== id) : [id].concat(before);
     this.setData({ likes, liked: likes.includes(id) });
     store('likes', likes);
     this.refresh();
   },
   copy() {
     const x = this.data.current;
-    const data = x ? [x.title, x.summary, ...x.lines].join('\n') : this.data.result;
+    const data = x ? [x.title, x.summary].concat(x.lines).join('\n') : this.data.result;
     if (data) wx.setClipboardData({ data, fail: () => toast('复制失败，请长按正文选择') });
   },
   download() {
@@ -315,7 +315,8 @@ Page({
     }
   },
   generate() {
-    const [a, b, c, d] = this.data.pico.map((s) => s.trim());
+    const values = this.data.pico.map((s) => s.trim());
+    const a = values[0], b = values[1], c = values[2], d = values[3];
     if (!a || !b || !c || !d) return toast('请填写四项内容');
     this.setData({ result: '在' + a + '中，' + b + '与' + c + '相比，' + d + '有何差异？' });
     wx.pageScrollTo({ scrollTop: 10000, duration: 200 });

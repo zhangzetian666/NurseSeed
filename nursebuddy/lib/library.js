@@ -17,7 +17,7 @@ function lookup(id) {
   return typeof id === 'string' && /^nb\d{3}$/.test(id) ? byId[id] : undefined;
 }
 function validIds(value) {
-  return Array.isArray(value) ? [...new Set(value.filter(lookup))] : [];
+  return Array.isArray(value) ? Array.from(new Set(value.filter(lookup))) : [];
 }
 const plain = (s) => s.toLowerCase().replace(/[\s·，。、:：]/g, '');
 const queries = (s) => s.trim().split(/\s+/).map(plain).filter(Boolean);
