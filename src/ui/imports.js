@@ -60,36 +60,11 @@ function parseReferences(text, source) {
     const x = { source, full: '', kind: '' };
     for (let f of Object.keys(refTags)) x[f] = (data[f] || '').trim();
     x.year = x.year.match(/(?:18|19|20)\d\d/)?.[0] || '';
-    x.pmid = x.pmid.match(/^\d{1,10}$/)?.[0] || '';
-    x.doi =
-      x.doi
-        .replace(/^(?:doi\s*[:：]\s*|https?:\/\/(?:dx\.)?doi\.org\/)/i, '')
-        .match(/^10\.\d{4,9}\/\S{1,220}$/i)?.[0] || '';
-    try {
-      const u = new URL(x.link);
-      if (
-        u.protocol !== 'https:' ||
-        u.port ||
-        u.username ||
-        u.password ||
-        ![
-          'www.cnki.net',
-          'kns.cnki.net',
-          'www.cqvip.com',
-          'qikan.cqvip.com',
-          'www.yiigle.com',
-          'rs.yiigle.com',
-          'www.wanfangdata.com.cn',
-          's.wanfangdata.com.cn',
-          'd.wanfangdata.com.cn',
-          'doi.org',
-        ].includes(u.hostname)
-      )
-        throw Error();
-      x.link = u.href;
-    } catch {
-      x.link = x.doi ? 'https://doi.org/' + x.doi : '';
-    }
+    Object.assign(x, articleIds(x));
+    const links = paperLinks(x);
+    x.full = links.find((item) => item.label === '开放全文')?.url || '';
+    x.link = links.find((item) => item.label === '原始题录')?.url ||
+      links.find((item) => item.url !== x.full)?.url || x.full;
     validate([x.title, x.summary, x.authors, x.journal].join('\n'));
     list.push(x);
   }

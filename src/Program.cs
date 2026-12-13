@@ -42,7 +42,7 @@ internal sealed partial class Studio : Form
     public Studio(string path, bool testing)
     {
         root = path; test = testing;
-        Text = "护研智核 1.4  ·  NurseSeed";
+        Text = "护研智核 1.6  ·  NurseSeed";
 #if LOCAL_DEMO
         Text += "  ·  仅供本机联调  ·  演示号码 13900000000";
 #endif
@@ -90,6 +90,12 @@ internal sealed partial class Studio : Form
             e.Response = env.CreateWebResourceResponse(data, data == null ? 404 : 200, data == null ? "Missing" : "OK", $"Content-Type: {mime}; charset=utf-8\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff");
         };
         Web.WebMessageReceived += OnMessage;
+        Activated += async (_, _) =>
+        {
+            if (test || IsDisposed || space.Length == 0 || Web.Source?.StartsWith(Origin, StringComparison.Ordinal) != true) return;
+            try { await Web.ExecuteScriptAsync("window.nurseResume?.()"); }
+            catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException) { }
+        };
         Web.Navigate(Origin + (test ? (Environment.GetCommandLineArgs().Contains("--network-test") ? "?qa=1&net" : "?qa=1") : ""));
     }
     string ReadSecret(string name)
@@ -127,6 +133,7 @@ internal sealed partial class Studio : Form
                     case "ask": value = await Sources.Ask(Arg("url"), Arg("model"), ReadSecret(SpaceFile("model-key")), Arg("text")); break;
                     case "search": value = await Sources.Search(Arg("source"), Arg("query"), Arg("field") is "" ? "any" : Arg("field")); break;
                     case "verify": value = await Sources.Verify(Arg("doi"), Arg("pmid")); break;
+                    case "miniCode": value = await MiniCode(Arg("sha256")); break;
                     case "mini": value = ChooseMini(); break;
                     case "coverPhoto": value = ChooseCover(); break;
                     case "bibliography": value = OpenBibliography(); break;

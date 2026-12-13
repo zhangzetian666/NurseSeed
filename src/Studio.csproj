@@ -2,7 +2,8 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
-    <AssemblyName>护研智核</AssemblyName><Version>1.4.0</Version><Product>护研智核 · 护理科研 Agent</Product>
+    <AssemblyName>护研智核</AssemblyName><Version>1.6.0</Version><Product>护研智核 · 护理科研 Agent</Product>
+    <EnableDefaultEmbeddedResourceItems>false</EnableDefaultEmbeddedResourceItems>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode><ApplicationIcon>app.ico</ApplicationIcon>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier><PublishSingleFile>true</PublishSingleFile><SelfContained>true</SelfContained>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract><EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
@@ -17,7 +18,16 @@
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
     <PackageReference Include="ExcelDataReader" Version="3.8.0" />
     <EmbeddedResource Include="../nursebuddy/lib/buddy-data.js" LogicalName="buddy-data.js" />
-    <EmbeddedResource Include="ui/*.js;ui/*.css;ui/index.html;ui/mark.svg;ui/hero.svg;ui/yixiao.png;ui/buddy.png;ui/photo-*.jpg;vendor/*.js" LogicalName="%(Filename)%(Extension)" />
+    <!-- The working tree may contain personal files. Never embed a wildcard image collection. -->
+    <EmbeddedResource LogicalName="%(Filename)%(Extension)" Include="
+        ui/index.html;ui/style.css;ui/access.css;ui/mobile.css;ui/resources.css;ui/search.css;
+        ui/android.js;ui/boot.js;ui/catalog.js;ui/core.js;ui/data.js;ui/evidence.js;ui/imports.js;ui/learn.js;
+        ui/mobile.js;ui/outputs.js;ui/qa.js;ui/quality.js;ui/research.js;ui/resources.js;ui/search.js;ui/templates.js;
+        ui/deck-content.js;ui/deck-credits.js;ui/deck-export.js;ui/deck-figures.js;ui/deck-render.js;
+        ui/mark.svg;ui/hero.svg;ui/yixiao.png;ui/buddy.png;
+        ui/photo-aerial.jpg;ui/photo-campus.jpg;ui/photo-hospital.jpg;ui/photo-library.jpg;ui/photo-mask.jpg;
+        ui/photo-research.jpg;ui/photo-scope.jpg;ui/photo-stethoscope.jpg;ui/photo-tower.jpg;ui/photo-ward.jpg;
+        vendor/lucide.js;vendor/jstat.js;vendor/jszip.js;vendor/pptxgenjs.js" />
   </ItemGroup>
   <Target Name="SkipUnusedWebViewWpf" BeforeTargets="ResolveAssemblyReferences">
     <ItemGroup><Reference Remove="@(Reference)" Condition="'%(Reference.Filename)' == 'Microsoft.Web.WebView2.Wpf'" /></ItemGroup>

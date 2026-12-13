@@ -11,7 +11,9 @@ const readline = require('node:readline');
 const host = 'http://127.0.0.1:18988';
 const api = 'http://127.0.0.1:18987';
 const phone = '13900000000';
-const executable = path.resolve(__dirname, '../../交付/本机联调 1.4/护研智核管理后台.exe');
+const executable = process.argv[2]
+  ? path.resolve(process.argv[2])
+  : path.resolve(__dirname, '../../交付/本机联调 1.6/护研智核管理后台.exe');
 const password = () => crypto.randomBytes(24).toString('base64url');
 
 async function withBackend(profile, test) {
@@ -79,6 +81,44 @@ async function verify() {
           headers: { Authorization: 'Bearer ' + token },
         })
       ).status();
+    const checkMiniCode = async (token) => {
+      await page.goto(host + '/admin?view=mini-code');
+      // Generate a synthetic PNG large enough to catch the old 64 KiB upload limit.
+      const png = await page.evaluate(() => {
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 192;
+        const context = canvas.getContext('2d', { alpha: false });
+        const pixels = context.createImageData(canvas.width, canvas.height);
+        for (let i = 0; i < pixels.data.length; i += 65536)
+          crypto.getRandomValues(pixels.data.subarray(i, i + 65536));
+        context.putImageData(pixels, 0, 0);
+        return canvas.toDataURL().split(',')[1];
+      });
+      const buffer = Buffer.from(png, 'base64');
+      assert(buffer.length > 65536);
+      await page.setInputFiles('input[name=image]', { name: 'test.png', mimeType: 'image/png', buffer });
+      await page.check('input[value=publish]');
+      await submit('form[action="/admin/mini-code/upload"] button');
+      const deviceId = '2'.repeat(32);
+      const headers = { Authorization: 'Bearer ' + token };
+      const version = async () => {
+        const response = await req.post(api + '/api/session', { headers, data: { deviceId } });
+        assert.equal(response.status(), 200);
+        return (await response.json()).miniCodeSha;
+      };
+      const sha256 = await version();
+      assert.match(sha256, /^[a-f0-9]{64}$/);
+      assert.equal(await page.getAttribute('.code-picture img', 'src'), '/admin/mini-code/' + sha256);
+      const fetchCode = () => req.post(api + '/api/mini-code', { headers, data: { deviceId, sha256 } });
+      const result = await fetchCode();
+      assert.equal(result.status(), 200);
+      assert.equal(result.headers()['content-type'], 'image/png');
+      assert.equal(crypto.createHash('sha256').update(await result.body()).digest('hex'), sha256);
+      await page.click('[popovertarget="remove-code"]');
+      await submit('#remove-code button[value=remove]');
+      assert.equal(await version(), '');
+      assert.equal((await fetchCode()).status(), 404);
+    };
     const first = String(crypto.randomInt(1000, 10000)),
       second = password(),
       colleague = 'assistant.admin',
@@ -159,6 +199,7 @@ async function verify() {
       await adminLogin('owner', second);
       await find('演示科室');
       assert.equal(await page.locator('article.phones').count(), 2);
+      await checkMiniCode(lastToken);
       // Use an independent browser context so the two administrators do not share cookies.
       const member = await adminPage();
       await adminLogin(colleague, colleaguePassword, member);
@@ -196,7 +237,7 @@ async function verify() {
         assert(!bytes.includes(term));
     }
     console.log(
-      '本机后台 EXE 通过首次设置、多管理员与权限隔离、改密、手机号登录、批量授权、设备限制、下线、重启持久化与日志脱敏测试。',
+      '本机后台 EXE 通过首次设置、多管理员与权限隔离、改密、手机号登录、批量授权、设备限制、下线、重启持久化、小程序码上传与同步、日志脱敏测试。',
     );
   } finally {
     await browser.close();

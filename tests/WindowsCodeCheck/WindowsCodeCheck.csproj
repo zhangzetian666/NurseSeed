@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <DefineConstants>$(DefineConstants);LOCAL_DEMO;ACCESS_CHECK</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../src/Access.cs;../../src/MiniCode.cs;../../src/Sources.cs;../../src/Metadata.cs" />
+    <AssemblyMetadata Include="NurseSeedAuth" Value="http://127.0.0.1:18997" />
+  </ItemGroup>
+</Project>

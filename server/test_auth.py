@@ -23,7 +23,7 @@ CONFIG = {"origin": ORIGIN, "key": Fernet.generate_key().decode(), "username": U
           "admin_hash": generate_password_hash(PASSWORD, method="pbkdf2:sha256:500")}
 
 
-class AuthTests(unittest.TestCase):
+class AuthFixture(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -85,10 +85,13 @@ class AuthTests(unittest.TestCase):
         self.assertFalse(password in response.text or password.encode() in self.db.read_bytes())
         return record["id"], password
 
+
+class AuthTests(AuthFixture):
     def test_lifecycle(self):
         response = self.login()
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(set(response.json), {"phone", "token", "expiresAt"})
+        self.assertEqual(set(response.json), {"phone", "token", "expiresAt", "miniCodeSha"})
+        self.assertEqual(response.json["miniCodeSha"], "")
         token = response.json["token"]
         self.assertEqual(self.status(token).json["phone"], PHONE)
         self.assertEqual(self.status(token, 2).status_code, 401)
@@ -129,7 +132,8 @@ class AuthTests(unittest.TestCase):
         self.assertEqual(proxy(**good).status_code, 401)
         login = self.web("login")
         self.assertEqual(login.status_code, 200)
-        self.assertEqual(set(login.json), {"phone", "expiresAt"})
+        self.assertEqual(set(login.json), {"phone", "expiresAt", "miniCodeSha"})
+        self.assertEqual(login.json["miniCodeSha"], "")
         self.assertEqual(login.json["phone"], PHONE)
         self.assertEqual(login.headers["Cache-Control"], "no-store")
         self.assertEqual(WEB_COOKIE, "__Host-nurse-web")

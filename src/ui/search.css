@@ -139,6 +139,12 @@
   display: inline-block;
   margin-right: 10px;
 }
+.searchInfo .summaryLead {
+  color: #415565;
+  line-height: 1.7;
+  margin-bottom: 7px;
+}
+.searchInfo details[open] + .summaryLead,
 .searchInfo details[open] + .noAbstract {
   display: none;
 }

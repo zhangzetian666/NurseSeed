@@ -60,6 +60,25 @@ assert.equal(searchParams('title: Pressure injury', 'auto', 'any').field, 'title
 assert.equal(searchParams('https://doi.org/10.1000/a%2Fb', 'auto', 'any').query, '10.1000/a/b');
 assert.throws(() => searchParams('https://example.org/publication', 'auto', 'any'));
 assert.throws(() => searchParams('10.1234', 'auto', 'doi'));
+const { paperLinks } = run('({paperLinks})');
+assert.equal(searchParams('PMID: 18332052', 'auto', 'any').query, '18332052[uid]');
+assert.equal(searchParams('https://pubmed.ncbi.nlm.nih.gov/18332052/?ref=test', 'auto', 'any').query, '18332052[uid]');
+assert.equal(searchParams('DOI：10.1136/bmj.n71。', 'auto', 'any').query, '10.1136/bmj.n71');
+assert.deepEqual([...searchScope('18332052[uid]', 'auto', 'any')], ['PubMed']);
+const article = parseReferences('TI  - 题1\nUR  - https://pubmed.ncbi.nlm.nih.gov/18332052/', '知网')[0];
+assert.equal(article.pmid, '18332052');
+const encoded = parseReferences('TI  - 题2\nUR  - https://doi.org/10.1111/a%23b%3Fc', '万方')[0];
+assert.equal(encoded.doi, '10.1111/a#b?c');
+assert.equal(encoded.link, 'https://doi.org/10.1111/a%23b%3Fc');
+const urls = paperLinks({ ...article, doi: encoded.doi, full: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC2287238/',
+  link: 'https://pubmed.ncbi.nlm.nih.gov/1234/' });
+assert.deepEqual(Array.from(urls, (item) => item.url), [
+  'https://pmc.ncbi.nlm.nih.gov/articles/PMC2287238/', 'https://pubmed.ncbi.nlm.nih.gov/18332052/',
+  'https://europepmc.org/article/MED/18332052', encoded.link,
+]);
+for (const bad of ['https://name@www.cnki.net/abc', 'https://www.cnki.net:88/a', 'javascript:alert(1)',
+  'https://openalex.org.fake.example/W123', 'https://pubmed.ncbi.nlm.nih.gov/bad/', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC2/more'])
+  assert.equal(paperLinks({ link: bad, full: bad }).length, 0);
 const imported = { source: '万方、知网', title: '护理教学方法', authors: '模拟作者', doi: '10.1000/ABC' };
 assert.equal(searchScope('模拟作者', '知网', 'author').length, 0);
 assert.ok(projectMatches(imported, searchParams('模拟', '万方', 'author')));

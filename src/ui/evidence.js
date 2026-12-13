@@ -84,12 +84,70 @@ function screen(x) {
   ];
   return hits.length ? '命中 ' + hits.slice(0, 5).join('、') : '关键词匹配不足，建议人工复查';
 }
+// Build independent links from article identifiers, never from free-form titles or abstracts.
+const journalHosts = new Set([
+  'www.cnki.net', 'kns.cnki.net', 'www.cqvip.com', 'qikan.cqvip.com',
+  'www.yiigle.com', 'rs.yiigle.com', 'www.wanfangdata.com.cn',
+  's.wanfangdata.com.cn', 'd.wanfangdata.com.cn',
+]);
+function articleDoi(value) {
+  let raw = String(value || '').trim().replace(/^doi\s*[:：]\s*/i, '');
+  if (/^https?:\/\/(?:dx\.)?doi\.org\//i.test(raw)) {
+    try {
+      raw = decodeURIComponent(new URL(raw).pathname.slice(1));
+    } catch {
+      return '';
+    }
+  }
+  raw = raw.replace(/[，。；]+$/, '');
+  return /^10\.\d{4,9}\/[^\s"\\\x00-\x1f\x7f]{1,225}$/iu.test(raw) &&
+    !/[\ud800-\udfff]/u.test(raw) && !/(?:^|\/)\.{1,2}(?:\/|$)/.test(raw) ? raw : '';
+}
+function articlePmid(value) {
+  const raw = String(value || '').trim();
+  return raw.match(/^(?:PMID\s*[:：]?\s*)?([1-9]\d{0,9})$/i)?.[1] ||
+    raw.match(/^https?:\/\/(?:pubmed\.ncbi\.nlm\.nih\.gov|www\.ncbi\.nlm\.nih\.gov\/pubmed|europepmc\.org\/article\/MED)\/([1-9]\d{0,9})\/?(?:[?#].*)?$/i)?.[1] || '';
+}
+function articleIds(x) {
+  const doi = articleDoi(x.doi) || (/^https?:\/\//i.test(x.link) && articleDoi(x.link)) || '';
+  const pmid = articlePmid(x.pmid) || (/^https?:\/\//i.test(x.link) && articlePmid(x.link)) || '';
+  return { doi, pmid };
+}
+function paperLinks(x) {
+  const { doi, pmid } = articleIds(x), items = [];
+  const add = (label, url) => items.push({ label, url });
+  const full = [x.full, x.link].find((u) =>
+    /^https:\/\/(?:(?:pmc\.ncbi\.nlm\.nih\.gov|europepmc\.org)\/articles|www\.ncbi\.nlm\.nih\.gov\/pmc\/articles)\/PMC\d+\/?$/i.test(u));
+  if (full) {
+    const id = full.match(/PMC\d+/i)[0].toUpperCase();
+    add('开放全文', 'https://pmc.ncbi.nlm.nih.gov/articles/' + id + '/');
+  }
+  if (pmid) {
+    add('PubMed', 'https://pubmed.ncbi.nlm.nih.gov/' + pmid + '/');
+    add('Europe PMC', 'https://europepmc.org/article/MED/' + pmid);
+  }
+  if (doi) add('DOI 原文', 'https://doi.org/' + encodeURIComponent(doi).replace(/%2F/gi, '/'));
+  try {
+    const u = new URL(x.link);
+    if (u.protocol === 'https:' && !u.username && !u.password && !u.port) {
+      if (journalHosts.has(u.hostname) && u.pathname !== '/') add('原始题录', u.href);
+      if (u.hostname === 'openalex.org' && /^\/W\d+\/?$/.test(u.pathname)) add('OpenAlex', u.origin + u.pathname);
+      if (u.hostname === 'europepmc.org' && /^\/article\/[A-Z]+\/[\w.-]+\/?$/.test(u.pathname) &&
+          !u.pathname.startsWith('/article/MED/')) add('原始题录', u.origin + u.pathname);
+    }
+  } catch { /* A missing or invalid URL does not invalidate a DOI or PMID. */ }
+  return items;
+}
+function paperButtons(x, css = 'chip') {
+  return paperLinks(x).map(({ label, url }) =>
+    btn(label, 'open', url, label === '开放全文' ? 'book-open' : 'external-link', css)).join('');
+}
 function paperView(x) {
   let flagged =
     /Retracted Publication|Retraction of Publication|Published Erratum|^Retraction:|^Correction:/i.test(
       x.kind + ' ' + x.title,
     ) || /^(Retraction|Correction):/i.test(x.title);
-  return `<section class="paper card stack"><div class="row wrap">${tag(x.status, x.status === '纳入' ? 'green' : x.status === '排除' ? 'orange' : '')}${tag(x.source, 'blue')}${tag(x.verified || '待核验', x.verified === '题名匹配' ? 'green' : 'orange')}<small>${esc(x.year + ' · ' + x.journal)}</small></div><h3>${esc(x.title)}</h3><small>${esc(x.authors)}<br>${esc([x.doi ? 'DOI ' + x.doi : '', x.pmid ? 'PMID ' + x.pmid : ''].filter(Boolean).join('　'))}</small>${flagged ? note('记录中含撤稿或更正标志，请回源核实。', true) : ''}<div class="callout">规则初筛　${esc(screen(x))}　${esc(x.reason)}</div><details><summary>原始摘要与证据笔记</summary><p class="text">${esc(x.summary || '该记录没有摘要，请查看原始来源。')}</p><p class="text">${esc(x.notes || '暂无证据笔记')}</p></details><div class="pillset">${x.link ? btn('回源', 'open', x.link, 'external-link', 'chip') : ''}${x.full ? btn('PMC 全文', 'open', x.full, 'book-open', 'chip') : ''}${btn('核验标识', 'verify', x.id, 'shield-check', 'chip')}${btn('阅读与提取', 'extract', x.id, 'notebook-pen', 'chip')}${btn('纳入', 'decision', x.id + '|纳入', 'check', 'chip')}${btn('排除', 'decision', x.id + '|排除', 'x', 'chip')}${btn('待筛', 'decision', x.id + '|待筛选', '', 'chip')}</div></section>`;
+  return `<section class="paper card stack"><div class="row wrap">${tag(x.status, x.status === '纳入' ? 'green' : x.status === '排除' ? 'orange' : '')}${tag(x.source, 'blue')}${tag(x.verified || '待核验', x.verified === '题名匹配' ? 'green' : 'orange')}<small>${esc(x.year + ' · ' + x.journal)}</small></div><h3>${esc(x.title)}</h3><small>${esc(x.authors)}<br>${esc([x.doi ? 'DOI ' + x.doi : '', x.pmid ? 'PMID ' + x.pmid : ''].filter(Boolean).join('　'))}</small>${flagged ? note('记录中含撤稿或更正标志，请回源核实。', true) : ''}<div class="callout">规则初筛　${esc(screen(x))}　${esc(x.reason)}</div><details><summary>原始摘要与证据笔记</summary><p class="text">${esc(x.summary || '该记录没有摘要，请查看原始来源。')}</p><p class="text">${esc(x.notes || '暂无证据笔记')}</p></details><div class="pillset">${paperButtons(x)}${btn('核验标识', 'verify', x.id, 'shield-check', 'chip')}${btn('阅读与提取', 'extract', x.id, 'notebook-pen', 'chip')}${btn('纳入', 'decision', x.id + '|纳入', 'check', 'chip')}${btn('排除', 'decision', x.id + '|排除', 'x', 'chip')}${btn('待筛', 'decision', x.id + '|待筛选', '', 'chip')}</div></section>`;
 }
 pages.lit = () => {
   return (
@@ -129,8 +187,10 @@ actions.manualAdd = () => {
     (k) => validate(val(k)),
   );
   if (!title) throw Error('请填写题名');
-  doi = doi.replace(/^https?:\/\/doi.org\//i, '');
-  if (pmid && !/^\d{1,10}$/.test(pmid)) throw Error('请核对 PMID');
+  if (doi && !articleDoi(doi)) throw Error('请核对 DOI 或 doi.org 链接');
+  if (pmid && !articlePmid(pmid)) throw Error('请核对 PMID 或 PubMed 链接');
+  doi = articleDoi(doi);
+  pmid = articlePmid(pmid);
   let n = mergePapers(p.papers, [
     {
       title,
@@ -141,7 +201,7 @@ actions.manualAdd = () => {
       pmid,
       summary,
       source: '手动录入',
-      link: doi ? 'https://doi.org/' + doi : pmid ? 'https://pubmed.ncbi.nlm.nih.gov/' + pmid + '/' : '',
+      link: paperLinks({ doi, pmid })[0]?.url || '',
       full: '',
       kind: '',
     },
@@ -155,7 +215,7 @@ actions.manualAdd = () => {
 actions.verify = async (id) => {
   const owner = p,
     x = paperBy(id);
-  let r = await host('verify', { doi: x.doi, pmid: x.pmid });
+  let r = await host('verify', articleIds(x));
   if (p !== owner || page !== 'lit' || $('modal').open) return;
   x.verified = normalize(x.title) === normalize(r.title) ? '题名匹配' : '题名不符';
   x.verifyDetail = `${r.source} ${today()} ${r.title}`;

@@ -138,6 +138,21 @@
         signal: controller.signal,
       });
       if (r.status === 401 && (op === 'session' || op === 'logout')) return null;
+      if (op === 'mini-code' && r.ok) {
+        const mime = r.headers.get('Content-Type');
+        if (!['image/png', 'image/jpeg'].includes(mime) || Number(r.headers.get('Content-Length')) > 1048576)
+          throw Error('图片格式或大小无效。');
+        const raw = await r.arrayBuffer();
+        if (!raw.byteLength || raw.byteLength > 1048576 ||
+            hex(await crypto.subtle.digest('SHA-256', raw)) !== body.sha256)
+          throw Error('图片校验失败。');
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(Error('读取图片失败。'));
+          reader.readAsDataURL(new Blob([raw], { type: mime }));
+        });
+      }
       if (!r.headers.get('Content-Type')?.includes('application/json'))
         throw Error('服务暂时不可用，请稍后重试。');
       const data = await r.json();
@@ -218,7 +233,8 @@
     }
     owner ??= { hash, revision: 0 };
     checkedAt = Date.now();
-    return { authenticated: true, phone: account.phone.slice(0, 3) + '****' + account.phone.slice(-4) };
+    return { authenticated: true, phone: account.phone.slice(0, 3) + '****' + account.phone.slice(-4),
+      miniCodeSha: account.miniCodeSha };
   }
   async function init(account) {
     const row = await record('workspace:' + account.hash);
@@ -320,6 +336,8 @@
     const account = owner;
     if (!account || Date.now() - checkedAt >= 90000) throw Error('请重新连接授权服务。');
     if (op === 'init') return bounded(init(account), 12000, unavailable);
+    if (op === 'miniCode' && /^[a-f0-9]{64}$/.test(fields.sha256))
+      return api('mini-code', { sha256: fields.sha256 }, await device);
     if (op === 'save') {
       const job = queue.then(() => save(account, fields.state));
       queue = job.catch(() => {});

@@ -1,17 +1,232 @@
-<view class="body">
- <block wx:if="{{current || tool}}">
-  <view class="back" bindtap="close">‹　返回资料库</view>
-  <view wx:if="{{tool}}" class="card"><view class="title">PICO 问题生成器</view><view class="hint">请只填写研究范围，避免输入患者信息。</view><view wx:for="{{fields}}" wx:key="*this" class="field"><text>{{item}}</text><input placeholder="点击填写" value="{{pico[index]}}" data-i="{{index}}" bindinput="fill" maxlength="120" /></view><button bindtap="generate">组合研究问题</button><view wx:if="{{result}}" class="paragraph">{{result}}<button class="muted" bindtap="copy">复制问题</button></view></view>
-  <view wx:else class="card"><view class="tag">{{current.category}}</view><view class="title">{{current.title}}</view><view class="hint">{{current.summary}}</view><view class="back" data-id="{{current.id}}" bindtap="toggle">{{liked?'★ 已收藏':'☆ 加入收藏'}}</view><view wx:for="{{current.lines}}" wx:key="*this" class="paragraph">{{item}}</view><button bindtap="download">下载并打开 Word</button><button class="muted" bindtap="copy">复制全文</button><view class="hint">文档打开后使用右上角菜单保存或转发。可重复打开，不限次数。</view></view>
- </block>
- <block wx:else>
-  <view class="hero" wx:if="{{tab===0}}"><view class="over">NURSEBUDDY　/　护理科研</view><view class="title">从临床问题到科研选题</view><view>{{count}} 份本机资料　·　不限下载次数</view><view class="pill" bindtap="showTool">试试 PICO 问题生成器　→</view></view>
-  <view wx:if="{{tab===3}}" class="card"><view class="title">我的资料</view><view class="hint">已收藏 {{likes.length}} 份　·　打开过 {{recent.length}} 份</view><view class="back" bindtap="showTool">PICO 问题生成器　→</view><view class="hint">收藏和打开记录仅保存在本机。内容为科研与教学参考，请复核原始依据。</view></view>
-  <input type="text" value="{{q}}" placeholder="搜索方向、工具或术语" bindinput="search" />
-  <view class="cats" wx:if="{{tab!==3}}"><view wx:for="{{sections}}" wx:key="*this" data-category="{{item}}" bindtap="category" class="chip {{section===item?'active':''}}">{{item}}</view></view>
-  <view class="sub">{{tab===3?'最近打开':tab===2?'我的收藏':'科研资料'}}　{{items.length}}</view>
-  <view wx:for="{{items}}" wx:key="id" class="card item" bindtap="select" data-id="{{item.id}}"><view class="line"><view class="tag">{{item.category}}</view><view catchtap="toggle" data-id="{{item.id}}" class="star">{{item.liked?'★':'☆'}}</view></view><view class="name">{{item.title}}</view><view class="hint">{{item.summary}}</view><view class="back">预览与下载　›</view></view>
-  <view wx:if="{{!items.length}}" class="card hint">暂无结果，试试其他分类或关键词。</view>
-  <view class="bottom"><view wx:for="{{tabs}}" wx:key="*this" bindtap="go" data-tab="{{index}}" class="{{tab===index?'selected':''}}"><text>{{index===0?'⌂':index===1?'▦':index===2?'☆':'◎'}}</text>{{item}}</view></view>
- </block>
+<view class="screen {{view === 'main' ? 'with-tabs' : ''}}">
+  <block wx:if="{{view === 'main'}}">
+    <view class="heading" wx:if="{{tab === 1 || tab === 2}}">
+      <text class="h1">{{tab === 1 ? '全部资料' : '我的收藏'}}</text>
+      <text class="small">{{tab === 1 ? count : likes.length}} 份</text>
+    </view>
+    <view class="search local-search" wx:if="{{tab !== 3}}">
+      <image src="/assets/search.png" class="icon"/>
+      <input value="{{q}}" bindinput="search" confirm-type="search" placeholder="搜索本地资料" maxlength="60" placeholder-class="placeholder"/>
+      <image wx:if="{{q}}" src="/assets/clear.png" class="icon clear" bindtap="clearQuery"/>
+      <button bindtap="showLiterature" class="online-entry">联网查文献</button>
+    </view>
+    <block wx:if="{{tab === 0 && !q}}">
+      <view class="hero" bindtap="browse" data-category="选题库">
+        <image class="hero-art" src="/assets/notebook.png" mode="aspectFit"/>
+        <view class="hero-title">护理科研选题库</view>
+        <view class="hero-sub">12 个科室 · 120 个选题方向</view>
+        <view class="hero-link">浏览选题<image src="/assets/arrow.png"/></view>
+      </view>
+      <view class="quick">
+        <view wx:for="{{quick}}" wx:key="kind" class="shortcut" bindtap="shortcut" data-kind="{{item.kind}}">
+          <image src="/assets/{{item.kind}}.png"/><text>{{item.name}}</text>
+        </view>
+      </view>
+      <view class="pico-link" bindtap="showTool">
+        <image src="/assets/pico.png" class="badge"/>
+        <view class="grow"><view class="strong">PICO 问题生成器</view><view class="small">用四个要素梳理研究问题</view></view>
+        <text class="link">去填写</text><image src="/assets/next.png" class="chev"/>
+      </view>
+    </block>
+    <view wx:if="{{tab === 1 || tab === 2}}" class="categories">
+      <view class="chip {{section === '全部' ? 'active' : ''}}" bindtap="category" data-category="全部">全部</view>
+      <view wx:for="{{groups}}" wx:key="kind" class="chip {{section === item.name ? 'active' : ''}}" data-category="{{item.name}}" bindtap="category">{{item.name}}</view>
+    </view>
+    <view wx:if="{{tab === 1 && section === '术语卡'}}" class="row shortcut-row" bindtap="showTerms">
+      <image class="mini" src="/assets/term.png"/><text class="grow">{{termCount}} 个科研术语速查</text><image class="chev" src="/assets/next.png"/>
+    </view>
+    <block wx:if="{{tab === 3}}">
+      <view class="profile">
+        <view class="row"><image src="/assets/notebook.png" class="portrait" mode="aspectFit"/>
+          <view class="grow"><view class="h1">我的资料</view><view class="small">nursebuddy · 护理科研</view></view>
+          <button class="plain" open-type="share"><image class="icon" src="/assets/share.png"/></button>
+        </view>
+        <view class="counts">
+          <view bindtap="go" data-tab="2"><view class="stat">{{likes.length}}</view>我的收藏</view>
+          <view bindtap="history" data-key="recent"><view class="stat">{{recent.length}}</view>打开文档</view>
+          <view bindtap="browse" data-category="自测"><view class="stat">{{completed}}<text class="small"> / 4</text></view>完成自测</view>
+        </view>
+      </view>
+      <view class="panel menus">
+        <view class="row" bindtap="showLiterature"><image src="/assets/book.png" class="mini"/><text class="grow">联网查文献</text><image src="/assets/next.png" class="chev"/></view>
+        <view class="row" bindtap="showTool"><image src="/assets/pico.png" class="mini"/><text class="grow">PICO 问题生成器</text><text class="link" wx:if="{{draft}}">本机草稿</text><image src="/assets/next.png" class="chev"/></view>
+        <view class="row" bindtap="showTerms"><image src="/assets/term.png" class="mini"/><text class="grow">科研术语速查</text><image src="/assets/next.png" class="chev"/></view>
+        <view class="row" bindtap="privacy"><image src="/assets/privacy.png" class="mini"/><text class="grow">资料与隐私</text><image src="/assets/next.png" class="chev"/></view>
+      </view>
+      <view class="row list-head">
+        <text class="{{history === 'viewed' ? 'h2' : 'muted'}}" data-key="viewed" bindtap="history">最近浏览</text>
+        <text class="{{history === 'recent' ? 'h2' : 'muted'}} history-tab" data-key="recent" bindtap="history">打开文档</text>
+        <text class="grow"></text><text class="muted" wx:if="{{items.length}}" bindtap="clearHistory">清空</text>
+      </view>
+    </block>
+    <view class="row list-head" wx:else>
+      <text class="h2 grow">{{q ? '搜索结果' : tab === 0 ? '精选资料' : section === '全部' ? '资料列表' : section}}</text>
+      <view wx:if="{{tab === 0 && !q}}" bindtap="browse" class="row link">全部资料<image class="chev" src="/assets/next.png"/></view>
+      <text class="muted" wx:else>{{items.length}} 份</text>
+    </view>
+    <view class="panel entries" wx:if="{{items.length}}">
+      <view wx:for="{{tab === 0 && !q ? featured : items}}" wx:key="id" class="row entry" bindtap="select" data-id="{{item.id}}">
+        <view class="cover {{item.kind}}">
+          <view class="paper"><view class="paper-line"></view><view class="paper-line short"></view><view class="paper-line"></view></view>
+          <image src="/assets/{{item.kind}}.png"/>
+        </view>
+        <view class="grow">
+          <view class="name">{{item.title}}</view>
+          <view class="excerpt">{{item.summary}}</view>
+          <view class="meta"><text class="type {{item.kind}}">{{item.category}}</text><text>{{item.kind === 'quiz' && scores[item.id] !== undefined ? '上次答对 ' + scores[item.id] + ' / 3' : 'Word 文档'}}</text></view>
+        </view>
+        <view class="favorite" catchtap="toggle" data-id="{{item.id}}" aria-label="{{item.liked?'取消收藏':'加入收藏'}}">
+          <image class="icon" src="/assets/{{item.liked ? 'saved' : 'star'}}.png"/>
+        </view>
+      </view>
+    </view>
+    <view class="panel empty" wx:else>
+      <view class="strong">{{tab === 3 ? '这里还没有记录' : tab === 2 && !likes.length ? '还没有收藏资料' : '没有找到匹配的资料'}}</view>
+      <view class="small">{{tab === 2 && !likes.length ? '轻点资料右侧的星标，方便下次查看。' : tab === 3 ? '读过的资料和打开过的文档会分别记录。' : '换个关键词，或查看全部分类。'}}</view>
+      <button class="light compact" bindtap="browse">浏览全部资料</button>
+    </view>
+    <view class="foot">资料供科研与教学参考 · 支持重复下载</view>
+    <view class="tabs">
+      <view wx:for="{{tabs}}" wx:key="name" bindtap="go" data-tab="{{index}}" class="tab {{tab === index ? 'selected' : ''}}">
+        <image src="/assets/{{item.icon}}{{tab === index ? '-on' : ''}}.png"/><text>{{item.name}}</text>
+      </view>
+    </view>
+  </block>
+
+  <block wx:else>
+    <view class="row subnav">
+      <view class="row" bindtap="close"><image src="/assets/back.png" class="icon"/>返回</view>
+      <button class="plain" open-type="share"><image class="icon" src="/assets/share.png"/>分享</button>
+    </view>
+    <block wx:if="{{view === 'literature'}}">
+      <view class="heading"><text class="h1">联网查文献</text><text class="small">中英文检索</text></view>
+      <view class="paper-filter">
+        <view class="chip {{paperField === index ? 'active' : ''}}" wx:for="{{paperFields}}" wx:key="id"
+          bindtap="choosePaperField" data-index="{{index}}">{{item.name}}</view>
+      </view>
+      <view class="search local-search">
+        <image src="/assets/search.png" class="icon"/>
+        <input value="{{paperQuery}}" bindinput="paperInput" bindconfirm="findPapers" confirm-type="search"
+          placeholder="{{paperFields[paperField].hint}}" maxlength="320" placeholder-class="placeholder"/>
+        <image wx:if="{{paperQuery}}" src="/assets/clear.png" class="icon clear" bindtap="clearPapers"/>
+        <button class="online-entry" bindtap="findPapers" disabled="{{paperBusy}}">{{paperBusy ? '检索中…' : '检索'}}</button>
+      </view>
+      <view class="external-note">
+        <image src="/assets/privacy.png" class="icon"/>
+        <text class="grow">提交后，检索词会发送至 Crossref 或 Europe PMC。请勿输入身份信息或患者病历。</text>
+      </view>
+      <block wx:if="{{!paperSent}}">
+        <view class="row list-head"><text class="h2 grow">检索示例</text><text class="small">点选填入</text></view>
+        <view class="panel menus examples">
+          <view class="row" wx:for="{{paperFields}}" wx:key="id" bindtap="fillPaperExample" data-index="{{index}}">
+            <text class="small">{{item.name}}</text><text class="grow">{{item.example}}</text><image src="/assets/next.png" class="chev"/>
+          </view>
+        </view>
+        <view class="foot">也可以粘贴 DOI 或 PubMed 文章链接。<view>收录范围与摘要以公开索引为准。</view></view>
+      </block>
+      <block wx:else>
+        <view class="row list-head"><text class="h2 grow">检索结果</text>
+          <text class="small">{{papers.length}} 条{{paperBusy ? ' · 正在检索…' : ''}}</text>
+        </view>
+        <view class="paper-alert" wx:if="{{paperErrors.length}}">
+          <view wx:for="{{paperErrors}}" wx:key="*this">{{item}}</view>
+        </view>
+        <view class="panel inset citation" wx:for="{{papers}}" wx:key="index">
+          <view class="row between"><text class="type topic">{{item.source}}</text><text class="small">{{item.year}}</text></view>
+          <view class="strong cite-title" bindtap="togglePaper" data-index="{{index}}">{{item.title}}</view>
+          <view wx:if="{{item.authors}}" class="small author" selectable="{{true}}">{{item.authors}}</view>
+          <view wx:if="{{item.journal}}" class="journal">{{item.journal}}</view>
+          <text class="abstract" wx:if="{{item.summary}}" selectable="{{true}}">{{item.summary}}</text>
+          <view class="small abstract" wx:else>该来源未提供摘要。</view>
+          <block wx:if="{{item.open}}">
+            <view wx:if="{{item.doi}}" class="small">DOI　<text selectable="{{true}}">{{item.doi}}</text></view>
+            <view wx:if="{{item.pmid}}" class="small">PMID　<text selectable="{{true}}">{{item.pmid}}</text></view>
+            <text class="address" selectable="{{true}}">{{item.link}}</text>
+            <text class="address" wx:if="{{item.full && item.full !== item.link}}" selectable="{{true}}">{{item.full}}</text>
+          </block>
+          <view class="row cite-actions">
+            <text class="link grow" data-index="{{index}}" bindtap="togglePaper">{{item.open ? '收起' : item.summary ? '展开摘要' : '查看题录'}}</text>
+            <button wx:if="{{item.full && item.full !== item.link}}" class="plain" data-kind="full" data-index="{{index}}" bindtap="copyPaper">复制全文链接</button>
+            <button class="plain" data-kind="link" data-index="{{index}}" bindtap="copyPaper">复制文章链接</button>
+          </view>
+        </view>
+        <view class="panel empty" wx:if="{{!papers.length && !paperBusy && !paperErrors.length}}">
+          <view class="strong">未找到匹配文献</view><view class="small">试试更短的题名、英文关键词或完整 DOI。</view>
+        </view>
+        <view wx:if="{{papers.length}}" class="foot">可将复制的链接粘贴到浏览器中打开。<view>请核对原文，部分文章可能需要订阅。</view></view>
+      </block>
+    </block>
+    <block wx:elif="{{view === 'terms'}}">
+      <view class="heading"><text class="h1">科研术语速查</text><text class="small">{{termRows.length}} / {{termCount}}</text></view>
+      <view class="search"><image src="/assets/search.png" class="icon"/>
+        <input bindinput="filterTerms" value="{{termQuery}}" maxlength="60" placeholder="搜索缩写、术语或释义" confirm-type="search"/>
+        <image wx:if="{{termQuery}}" src="/assets/clear.png" class="icon clear" bindtap="resetTerms"/>
+      </view>
+      <view class="panel terms">
+        <view wx:for="{{termRows}}" wx:key="key" class="term-row" bindtap="select" data-id="{{item.id}}">
+          <view class="row"><text class="strong grow">{{item.term}}</text><text class="link">查看整辑</text><image src="/assets/next.png" class="chev"/></view>
+          <view class="desc">{{item.definition}}</view>
+        </view>
+        <view class="empty muted" wx:if="{{!termRows.length}}">没有匹配的术语，试试其他关键词。</view>
+      </view>
+    </block>
+    <block wx:elif="{{view === 'pico'}}">
+      <view class="heading"><text class="h1">PICO 问题生成器</text><text class="link" bindtap="useExample">填入示例</text></view>
+      <view class="panel inset">
+        <view class="small">仅描述研究范围，请勿输入患者个人信息。</view>
+        <view class="field" wx:for="{{fields}}" wx:key="*this">
+          <view class="row"><text class="letter">{{letters[index]}}</text><text class="strong">{{item}}</text></view>
+          <input value="{{pico[index]}}" placeholder="例如{{hints[index]}}" data-i="{{index}}" bindinput="fill" maxlength="120"/>
+        </view>
+        <view class="row actions"><text class="muted" bindtap="clearPico">清空</text><text class="link" bindtap="savePico">保存本机草稿</text></view>
+        <button class="primary" bindtap="generate">组合研究问题</button>
+      </view>
+      <view class="panel inset result" wx:if="{{result}}">
+        <view class="strong">研究问题</view><view class="paragraph" selectable="{{true}}">{{result}}</view>
+        <button class="light" bindtap="copy">复制问题</button>
+      </view>
+    </block>
+    <block wx:elif="{{current}}">
+      <view class="panel inset">
+        <view class="row between"><text class="type {{kind}}">{{current.category}}</text>
+          <view class="row link" bindtap="toggle" data-id="{{current.id}}"><image class="icon" src="/assets/{{liked ? 'saved' : 'star'}}.png"/>{{liked ? '已收藏' : '收藏'}}</view>
+        </view>
+        <view class="h1 detail-title">{{current.title}}</view>
+        <view class="desc">{{current.summary}}</view>
+        <view wx:if="{{kind === 'quiz'}}" class="quiz-body">
+          <block wx:if="{{!quiz}}">
+            <button class="primary" bindtap="beginQuiz">开始自测</button>
+            <view class="link center" bindtap="readAnswers" wx:if="{{!reveal}}">直接查看题目和解析</view>
+          </block>
+          <block wx:elif="{{quiz.done}}">
+            <view class="score">答对 {{quiz.score}} / {{quiz.total}} 题</view>
+            <button class="primary" bindtap="beginQuiz">再练一次</button>
+            <button class="light" bindtap="readAnswers">查看全部解析</button>
+          </block>
+          <block wx:else>
+            <view class="link">第 {{quiz.index + 1}} / {{quiz.total}} 题</view>
+            <view class="strong question">{{quiz.item.question}}</view>
+            <view wx:for="{{quiz.item.choices}}" wx:key="*this" data-choice="{{index}}" bindtap="answer"
+              class="choice {{quiz.chosen === -1 ? '' : index === quiz.item.correct ? 'right' : index === quiz.chosen ? 'wrong' : ''}}">{{item}}</view>
+            <block wx:if="{{quiz.chosen !== -1}}">
+              <view class="paragraph">{{quiz.chosen === quiz.item.correct ? '回答正确。' : '正确答案为 ' + quiz.item.choices[quiz.item.correct] + '。'}}{{quiz.item.why}}</view>
+              <button class="primary" bindtap="nextQuiz">{{quiz.index + 1 === quiz.total ? '查看成绩' : '下一题'}}</button>
+            </block>
+          </block>
+        </view>
+        <block wx:if="{{kind !== 'quiz' || (reveal && !quiz)}}">
+          <view class="line" wx:for="{{lines}}" wx:key="n">
+            <view class="row"><text class="number">{{item.n}}</text><text class="grow strong" selectable="{{true}}">{{item.title}}</text></view>
+            <view wx:if="{{item.body}}" class="body-copy" selectable="{{true}}">{{item.body}}</view>
+          </view>
+        </block>
+      </view>
+      <view class="foot">文档打开后，可在微信右上角菜单保存或转发。<view>资料仅供科研与教学参考，请核对原始依据。</view></view>
+      <view class="doc-space"></view>
+      <view class="dock">
+        <button class="light" bindtap="copy"><image src="/assets/copy.png" class="icon"/>复制全文</button>
+        <button class="primary" bindtap="download" loading="{{downloading}}" disabled="{{downloading}}"><image src="/assets/download.png" class="icon"/>下载 Word</button>
+      </view>
+    </block>
+  </block>
 </view>

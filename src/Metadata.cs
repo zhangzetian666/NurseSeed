@@ -24,18 +24,26 @@ internal static partial class Sources
         return Regex.IsMatch(raw, @"^10\.\d{4,9}/[^\s""\\]{1,225}$") ? raw : "";
     }
 
-    static async Task<JsonDocument?> PublicMetadata(string address, bool singleton)
+    static string DoiLink(string doi) => doi == "" ? "" : "https://doi.org/" + Esc(doi).Replace("%2F", "/");
+    static string PmcLink(string id) => Regex.IsMatch(id, @"\APMC[0-9]+\z") ? "https://pmc.ncbi.nlm.nih.gov/articles/" + id + "/" : "";
+
+    static async Task<string?> PublicText(string address, bool singleton = false)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, address);
-        request.Headers.UserAgent.ParseAdd("NurseSeed/1.4 (+https://github.com/zhangzetian666/NurseSeed)");
+        request.Headers.UserAgent.ParseAdd("NurseSeed/1.6 (+https://github.com/zhangzetian666/NurseSeed)");
+        request.Version = HttpVersion.Version20;
+        request.VersionPolicy = HttpVersionPolicy.RequestVersionOrLower;
         using var response = await Client.SendAsync(request);
         if (singleton && response.StatusCode == HttpStatusCode.NotFound) return null;
         if (response.StatusCode == HttpStatusCode.TooManyRequests)
-            throw new Exception("开放索引访问频率或共享额度受限，请稍后重试或切换来源。");
+            throw new HttpRequestException("开放索引访问频率或共享额度受限，请稍后重试或切换来源。");
         if (!response.IsSuccessStatusCode)
-            throw new Exception($"文献索引返回 {(int)response.StatusCode}，请检查检索条件或稍后重试。");
-        return JsonDocument.Parse(await response.Content.ReadAsStreamAsync());
+            throw new HttpRequestException($"文献索引返回 {(int)response.StatusCode}，请检查检索条件或稍后重试。");
+        return await response.Content.ReadAsStringAsync();
     }
+
+    static async Task<JsonDocument?> PublicMetadata(string address, bool singleton) =>
+        await PublicText(address, singleton) is string text ? JsonDocument.Parse(text) : null;
 
     static string Key(string s) => Regex.Replace(s, @"[^\p{L}\p{N}]", "").ToLowerInvariant();
     static bool Chinese(string s) => Regex.IsMatch(s, @"[\u3400-\u9fff]");
@@ -85,7 +93,7 @@ internal static partial class Sources
         var authors = item.Value("author").Items().Select(CrossrefName).Where(a => a != "");
         string First(string key) => Clean(item.Value(key).Items().FirstOrDefault().ToString());
         return new("Crossref", "", doi, First("title"), string.Join(", ", authors), First("container-title"),
-            year, Clean(item.V("abstract")), doi == "" ? "" : "https://doi.org/" + doi, "", item.V("type"));
+            year, Clean(item.V("abstract")), DoiLink(doi), "", item.V("type"));
     }
 
     static async Task<List<Paper>> Crossref(string query, string field)
@@ -125,7 +133,7 @@ internal static partial class Sources
         }).Where(s => s != "");
         var source = item.V("id");
         var link = Regex.IsMatch(source, @"^https://openalex\.org/W\d+$") ? source : "";
-        if (doi != "") link = "https://doi.org/" + doi;
+        if (doi != "") link = DoiLink(doi);
         // Some Chinese records list a publisher landing page but have no Crossref record.
         if (Uri.TryCreate(location.V("landing_page_url"), UriKind.Absolute, out var page) &&
             page.Scheme is "http" or "https" && page.UserInfo == "" && page.IsDefaultPort &&

@@ -139,11 +139,12 @@ public final class MainActivity extends Activity {
                 break;
             case "save": vault.put("workspace-"+account,msg.getString("state")); break;
             case "credentials": vault.put("model-"+account,msg.getString("key")); break;
-            case "ask": case "verify": case "search":
+            case "ask": case "verify": case "search": case "miniCode":
                 requests.execute(() -> {
                     try {
                         Object answer;
-                        if(op.equals("ask"))answer=Sources.ask(msg.getString("url"),msg.getString("model"),vault.get("model-"+account),msg.getString("text"));
+                        if(op.equals("miniCode"))answer=access.miniCode(account,msg.optString("sha256"));
+                        else if(op.equals("ask"))answer=Sources.ask(msg.getString("url"),msg.getString("model"),vault.get("model-"+account),msg.getString("text"));
                         else if(op.equals("verify")) answer=Sources.verify(msg.optString("doi"),msg.optString("pmid"));
                         else answer=Sources.search(msg.getString("source"),msg.getString("query"),msg.optString("field","any"));
                         deliver(generation,id,answer,null);
@@ -253,6 +254,11 @@ public final class MainActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         out.putBoolean("filePending",selection!=null);
+    }
+    @Override protected void onResume() {
+        super.onResume();
+        if (view != null && ORIGIN.equals(view.getUrl()))
+            view.evaluateJavascript("window.nurseResume?.()", null);
     }
     @Override public void onBackPressed() {
         if (view == null) { moveTaskToBack(true); return; }

@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% set selected = view|default('accounts') %}
-{% set nav = [('accounts','users','手机号管理'),('devices','device','设备管理'),('logs','logs','操作日志'),('settings','shield','管理员设置')] %}
-{% set labels = {'accounts':'手机号管理','devices':'设备管理','logs':'操作日志','settings':'管理员设置'} %}
+{% set nav = [('accounts','users','手机号管理'),('devices','device','设备管理'),('logs','logs','操作日志'),('mini-code','mini','小程序码'),('settings','shield','管理员设置')] %}
+{% set labels = {'accounts':'手机号管理','devices':'设备管理','logs':'操作日志','mini-code':'小程序码','settings':'管理员设置'} %}
 {% block title %}{{labels[selected]}}{% endblock %}
 
 {% macro token(uid='') -%}
@@ -58,7 +58,7 @@
     </div>
     <nav aria-label="后台导航">
       {% for key, symbol, name in nav %}
-      {% if loop.first %}<span>授权管理</span>{% elif key=='settings' %}<span>系统管理</span>{% endif %}
+      {% if loop.first %}<span>授权管理</span>{% elif key=='mini-code' %}<span>系统管理</span>{% endif %}
       <a href="/admin?view={{key}}" {% if key==selected %}aria-current="page"{% endif %}>{{icon(symbol,20)}}{{name}}</a>
       {% endfor %}
     </nav>
@@ -89,6 +89,8 @@
       {% if notice %}<p class="notice" role="status">{{icon('check')}}{{notice}}</p>{% endif %}
       {% if selected=='settings' %}
         {% include 'settings.html' %}
+      {% elif selected=='mini-code' %}
+        {% include 'mini-code.html' %}
       {% else %}
         {% if selected=='accounts' %}
         <section class="metrics" aria-label="授权概览">

@@ -68,6 +68,7 @@ let signedInPhone = '';
         $('root').inert = false;
         document.body.classList.remove('locked');
       }
+      if (result.authenticated && ready && !quitting) syncMiniCode(result.miniCodeSha);
     } catch (err) {
       lock(err.message, !login || authenticated);
       if (!window.nurseWeb && location.search.startsWith('?qa=1')) await host('finish', { text: err.stack || String(err) });
@@ -97,12 +98,15 @@ let signedInPhone = '';
   setInterval(() => {
     if (ready && !QA && !document.hidden) check();
   }, 45000);
-  document.addEventListener('visibilitychange', () => {
+  function resume() {
     if (ready && !QA && !document.hidden) {
+      if (Date.now() - checkedAt < 1000) return;
       if (Date.now() - checkedAt > 45000) lock('正在重新验证账号…', false);
       check();
     }
-  });
+  }
+  document.addEventListener('visibilitychange', resume);
+  if (!window.nurseWeb) window.nurseResume = resume;
   if (window.nurseWeb) window.addEventListener('pageshow', (event) => {
     if (event.persisted) {
       if (ready) lock('正在重新验证账号…', false);

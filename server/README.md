@@ -1,4 +1,4 @@
-# 护研智核网页版与授权服务 1.5
+# 护研智核网页版与授权服务 1.6
 
 服务使用 Flask、Waitress 和 SQLite，部署在一台服务器上。网页版、Windows 与 Android 使用同一个授权库。管理员登记手机号后，用户输入已授权的手机号即可登录。客户端无需验证码或密码。服务不发送短信，不接受用户自行注册。
 
@@ -19,6 +19,13 @@
 3. 所有管理员都能管理手机号和设备、查看日志、修改自己的账号和密码。修改需验证当前密码，成功后该账号的全部管理会话失效，其他管理员不受影响。
 4. 仅主管理员能添加或删除普通管理员。删除需验证主管理员当前密码，会立即撤销被删除账号的所有管理会话，保留授权名单及历史操作日志。主管理员无法在网页上删除自己。
 
+## 统一管理 nursebuddy 小程序码
+
+1. 自有小程序在微信后台发布后，下载正式版小程序码。先用微信扫码确认主体、名称和页面。请勿使用第三方码、体验码、临时码或带个人信息的截图。未发布时保持「未设置」即可。
+2. 主管理员打开「小程序码」或 `/admin?view=mini-code`，选择单张 PNG 或 JPEG，核对后勾选确认并提交。普通管理员只能预览。上传成功后，用微信扫描后台预览，再验证用户端的入口。服务只校验和处理图片，无法验证微信归属、发布状态或有效期。
+3. 替换时提交新图并确认。移除时点击「移除小程序码」再确认。旧页面提交时如版本发生变化，刷新核对后再试。移除仅停止分发，不能撤销微信端的码或已保存到相册的图片。操作结果可在「操作日志」查看。
+4. 仅 `/admin/mini-code/upload` 接受最大 2 MiB 的图片，另预留 16 KiB 的表单空间。宽高各限 2048 像素。后端剔除文件名和元数据，重新编码为最长边不超过 1024 像素、大小至多 1 MiB 的 PNG 或 JPEG。仅保留当前发布的图片，随 SQLite 数据库加密存储和备份。自定义网关需为该精确路径配置相同请求上限。
+
 ## 名单与设备管理
 
 - 「添加授权」接受 11 位大陆手机号。「批量授权」一次最多 100 个号码，每行一个。重复号码跳过，格式不符的批次全部拒绝。可填写 80 字以内的科室备注。按手机号片段、备注、授权状态、7 天内到期或名额已满筛选，每页 20 条。
@@ -33,8 +40,8 @@
 在 Ubuntu 22.04 x86_64 主机上核对压缩包的 SHA-256，再解包并校验内部清单。包内含 Python 3.10 的二进制依赖，安装时 pip 从包内读取。操作系统组件和申请公开证书仍需联网。仅解压不会启动服务。
 
 ```bash
-sha256sum NurseSeed-server-1.5-ubuntu22.04-x64.tar.gz
-tar -xzf NurseSeed-server-1.5-ubuntu22.04-x64.tar.gz
+sha256sum NurseSeed-server-1.6-ubuntu22.04-x64.tar.gz
+tar -xzf NurseSeed-server-1.6-ubuntu22.04-x64.tar.gz
 cd nurseseed-auth
 sha256sum --check SHA256SUMS
 ```
@@ -87,7 +94,7 @@ sudo journalctl -u nurseseed-cert.service -n 30
 
 首次安装设置主管理员账号和密码。账号使用 3 至 32 位英文字母、数字、点、短横线或下划线。正式服务的密码为 12 至 128 个字符，没有默认密码。非交互模式可使用 `sudo env NURSE_ADMIN_USERNAME=your_admin NURSE_ADMIN_PASSWORD_FILE=/root/nurseseed-pass bash deploy.sh ...`，文件必须只包含口令，归 root 所有且权限为 0600 或 0400。请使用受保护的临时文件，在安全记录口令后妥善清除明文副本。不要把口令直接放进命令行。
 
-升级到 1.5 前，请备份完整配置和数据库。1.4 版 Windows、Android 可继续使用，设备表首次启动时自动迁移以支持网页端。首次启动将原管理员迁移为主管理员，保留网页修改过的登录信息、授权、设备绑定和有效会话，移除旧验证码及错误次数限制字段。旧版未设置用户名的服务器使用 `admin` 和原密码登录，建议立即修改。升级后用户只需输入授权手机号，旧版客户端可能仍显示过时的登录步骤。
+升级到 1.6 前，请备份完整配置和数据库。从 1.5 升级时，首次启动自动增加独立的小程序码数据表，初始为空。1.4 版 Windows、Android 可继续登录，只有支持小程序码同步的客户端才会使用新字段。从更早版本升级时，设备表首次启动自动迁移以支持网页端。首次启动将原管理员迁移为主管理员，保留网页修改过的登录信息、授权、设备绑定和有效会话，移除旧验证码及错误次数限制字段。旧版未设置用户名的服务器使用 `admin` 和原密码登录，建议立即修改。升级后用户只需输入授权手机号，旧版客户端可能仍显示过时的登录步骤。
 
 部署脚本会先检查站点和专用文件冲突，再安装服务环境和运行本地测试。脚本使用 `/opt/nurseseed-auth`、`/etc/nurseseed`、`/var/lib/nurseseed`、`/var/www/nurseseed-acme`、`/etc/nginx/conf.d/nurseseed-auth.conf` 和同名 systemd 服务。不会修改默认站点。更新时，备份数据库及配置后使用相同地址和相同证书模式重跑部署命令，原来的管理口令与数据保留。站点配置由脚本生成，手工修改前应另外备份。
 
@@ -109,8 +116,9 @@ sudo systemctl restart nurseseed-auth.service
 
 | 路径 | 请求体 | 200 响应 |
 | --- | --- | --- |
-| `/api/login` | `phone`、`deviceId`、`deviceName`、`platform` | `token`、`phone`、`expiresAt` |
-| `/api/session` | `deviceId` | `phone`、`expiresAt` |
+| `/api/login` | `phone`、`deviceId`、`deviceName`、`platform` | `token`、`phone`、`expiresAt`、`miniCodeSha` |
+| `/api/session` | `deviceId` | `phone`、`expiresAt`、`miniCodeSha` |
+| `/api/mini-code` | `deviceId`、`sha256`，带 Bearer 令牌 | 当前版本的 PNG 或 JPEG 二进制数据 |
 | `/api/logout` | `deviceId` | `{"ok":true}` |
 
 所有请求字段均为字符串。`phone` 为 11 位大陆手机号。`deviceId` 为首次安装时用安全随机源生成并持久化的 32 位小写十六进制字符串。`deviceName` 长度为 1 到 64 个可显示字符，避免使用手机号或患者信息。`platform` 仅接受 `windows` 或 `android`。验证与退出需在请求头携带 `Authorization: Bearer <token>`。
@@ -123,6 +131,12 @@ sudo systemctl restart nurseseed-auth.service
 
 `/api/web/search` 接收 `source`、`query`、`field`，`/api/web/verify` 接收 DOI 或 PMID。两者校验登录 Cookie 及 `X-Nurse-Device`，只能连接固定的 Crossref、OpenAlex、PubMed、Europe PMC 索引。每分钟每手机号最多 30 次，每 IP 最多 60 次。每次多库检索按来源分别计数。服务同时处理最多 4 项索引请求。
 
+### 小程序码同步
+
+原生和网页的登录、会话验证成功时都返回 `miniCodeSha`。空字符串表示未设置或已移除。非空时为当前发布图片字节的 64 位小写 SHA-256。客户端仅在版本改变或本地缺图时下载，并核验摘要。未设置时停止显示原来同步的码。对接旧服务时请兼容该字段缺失。
+
+原生接口见上表。网页使用同源 POST `/api/web/mini-code`，带登录 Cookie、`X-Nurse-Device` 请求头和 `{"sha256":"当前版本"}`。所有取码请求均需有效的用户会话。成功响应的媒体类型为 `image/png` 或 `image/jpeg`。图片已移除或版本过期时返回 404，等下次会话验证更新版本。每个 IP 每分钟最多取码 120 次。
+
 ## 安全边界和测试
 
 - 管理员密码使用随机盐和 PBKDF2-HMAC-SHA256 进行单向派生。数据库中的管理员账号、密码派生值、手机号、备注、设备名和日志中的掩码号码及操作人均使用 [Fernet](https://cryptography.io/en/latest/fernet/) 加密。设备标识、令牌和限流键仅持久化密钥摘要。口令和密钥不随程序分发。请保护好配置文件的访问权限。
@@ -134,8 +148,8 @@ sudo systemctl restart nurseseed-auth.service
 ```bash
 python3 -m venv .venv
 .venv/bin/python -m pip install --only-binary=:all: -r requirements.txt
-.venv/bin/python -m unittest -v test_auth test_literature
+.venv/bin/python -m unittest -v test_auth test_literature test_mini_code
 bash -n deploy.sh
 ```
 
-从仓库根目录运行 `python3 scripts/package-server.py` 可重新生成 1.5 压缩包。构建时需使用 pip 下载 Ubuntu 22.04 x86_64、Python 3.10 对应的二进制依赖。脚本校验压缩包内文件并输出 SHA-256，不会部署服务。
+从仓库根目录运行 `python3 scripts/package-server.py` 可重新生成 1.6 压缩包。构建时需使用 pip 下载 Ubuntu 22.04 x86_64、Python 3.10 对应的二进制依赖。脚本校验压缩包内文件并输出 SHA-256，不会部署服务。

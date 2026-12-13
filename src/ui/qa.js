@@ -220,20 +220,24 @@ async function selfTest() {
     let beforeAdd = p.papers.length;
     actions.keepSearch();
     assert(p.papers.length === beforeAdd + 1, 'add one');
+    await searchUI('auto', 'author', '刘慧');
+    assert($('searchResults').innerText.includes('刘慧'), 'Chinese author match');
+    await searchUI('auto', 'any', 'https://doi.org/10.1136/bmj.39499.546030.BE');
+    const article = $('searchResults').querySelector('.searchPaper');
+    assert(article.querySelector('[data-x="https://doi.org/10.1136/bmj.39499.546030.BE" i]'), 'DOI destination');
+    await searchUI('auto', 'any', 'https://pubmed.ncbi.nlm.nih.gov/18332052/');
+    assert($('searchResults').querySelector('[data-x="https://pmc.ncbi.nlm.nih.gov/articles/PMC2287238/"]'), 'PMCID destination');
+    await searchUI('Europe PMC', 'title', 'pressure injury');
+    const x = p.papers.find((item) => item.doi && item.source.includes('PubMed'));
+    assert(x, 'live paper with DOI');
+    const verified = await host('verify', { doi: x.doi });
+    await log('Crossref match ' + (normalize(x.title) === normalize(verified.title)));
+    await log('Multi-index previews and article destinations PASS');
+    // Keep independent provider checks so quota failures are visible separately.
     await searchUI('OpenAlex', 'author', '李小妹');
     await searchUI('OpenAlex', 'any', 'https://doi.org/10.3760/cma.j.issn.1674-2907.2012.07.049');
     assert($('searchResults').innerText.includes('预防住院患者跌倒'), 'Chinese DOI preview');
     await snap('doi');
-    await searchUI('Europe PMC', 'title', 'pressure injury');
-    let x = p.papers.find((x) => x.doi);
-    if (x) {
-      try {
-        let r = await host('verify', { doi: x.doi });
-        await log('Crossref match ' + (normalize(x.title) === normalize(r.title)));
-      } catch (e) {
-        await log('Crossref ' + e.message);
-      }
-    }
   }
   await host('finish', { text: 'PASS' });
 }

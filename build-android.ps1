@@ -4,6 +4,7 @@
 param(
     [Parameter(Mandatory, ParameterSetName='Production')][string]$AuthUrl,
     [Parameter(Mandatory, ParameterSetName='Demo')][switch]$LocalDemo,
+    [switch]$CheckOnly,
     [string]$OutputDirectory,
     [string]$SdkRoot = (Join-Path $PSScriptRoot 'build/android-sdk'),
     [string]$SourceDirectory = (Join-Path $PSScriptRoot 'android/src')
@@ -18,7 +19,7 @@ if ($LocalDemo) {
     -not [Uri]::TryCreate($AuthUrl, [UriKind]::Absolute, [ref]$origin) -or
     $origin.Port -lt 1) { throw '请使用 -AuthUrl https://服务器域名，可带端口，请勿包含路径或结尾斜杠。' }
 if (-not $OutputDirectory) {
-    $OutputDirectory = Join-Path $PSScriptRoot ($LocalDemo ? '交付/本机联调 1.4' : '交付')
+    $OutputDirectory = Join-Path $PSScriptRoot ($LocalDemo ? '交付/本机联调 1.6' : '交付')
 }
 
 function Invoke-AndroidTool([string]$Executable, [string[]]$Arguments, [string]$SigningPassword) {
@@ -113,13 +114,26 @@ foreach ($dir in @('assets/ui', 'assets/licenses', 'src/com/nurseseed/studio', '
 }
 $ui = Join-Path $work 'assets/ui'
 $licenses = Join-Path $work 'assets/licenses'
-Get-ChildItem -LiteralPath "$PSScriptRoot/src/ui" -File | Where-Object {
-    $_.Name -ne 'qa.js' -and ($_.Extension -in '.js','.css' -or
-    $_.Name -in 'index.html','mark.svg','hero.svg','yixiao.png','buddy.png' -or $_.Name -like 'photo-*.jpg')
-} | Copy-Item -Destination $ui
-Get-ChildItem -LiteralPath "$PSScriptRoot/src/vendor" -Filter '*.js' -File | ForEach-Object {
-    Copy-Item -LiteralPath $_.FullName -Destination $ui
-    Copy-Item -LiteralPath "$PSScriptRoot/src/vendor/$($_.BaseName)-LICENSE.txt" -Destination $licenses
+# Package only explicitly selected files. Never copy a directory or a photo-* glob
+# from a working tree that may also contain private imports or local experiments.
+$uiFiles = @(
+    'index.html','style.css','access.css','mobile.css','resources.css','search.css',
+    'android.js','boot.js','catalog.js','core.js','data.js','evidence.js','imports.js','learn.js',
+    'mobile.js','outputs.js','quality.js','research.js','resources.js','search.js','templates.js',
+    'deck-content.js','deck-credits.js','deck-export.js','deck-figures.js','deck-render.js',
+    'mark.svg','hero.svg','yixiao.png','buddy.png',
+    'photo-aerial.jpg','photo-campus.jpg','photo-hospital.jpg','photo-library.jpg','photo-mask.jpg',
+    'photo-research.jpg','photo-scope.jpg','photo-stethoscope.jpg','photo-tower.jpg','photo-ward.jpg'
+)
+$vendors = @('lucide','jstat','jszip','pptxgenjs')
+foreach ($file in $uiFiles) {
+    $source = Get-Item -LiteralPath "$PSScriptRoot/src/ui/$file"
+    if ($source.PSIsContainer -or $source.LinkType) { throw "界面资源必须是常规文件 $file" }
+    Copy-Item -LiteralPath $source.FullName -Destination $ui
+}
+foreach ($lib in $vendors) {
+    Copy-Item -LiteralPath "$PSScriptRoot/src/vendor/$lib.js" -Destination $ui
+    Copy-Item -LiteralPath "$PSScriptRoot/src/vendor/$lib-LICENSE.txt" -Destination $licenses
 }
 Copy-Item -LiteralPath "$PSScriptRoot/docs/photo-sources.md" -Destination $licenses
 Copy-Item -LiteralPath "$PSScriptRoot/nursebuddy/lib/buddy-data.js" -Destination $ui
@@ -148,7 +162,13 @@ if ($LocalDemo) {
     $manifest = Join-Path $work 'AndroidManifest.xml'
     $demo.Save($manifest)
 }
-Invoke-AndroidTool $aapt @('compile', '--dir', "$PSScriptRoot/android/res", '-o', "$work/res.zip")
+foreach ($resource in @('drawable/seed.xml','drawable/seed_background.xml','mipmap-anydpi-v26/launcher.xml',
+                         'values-v27/colors.xml','values/app.xml','xml/data_extraction_rules.xml','xml/network_security_config.xml')) {
+    $destination = Join-Path "$work/res" $resource
+    [IO.Directory]::CreateDirectory((Split-Path -Parent $destination)) | Out-Null
+    Copy-Item -LiteralPath "$PSScriptRoot/android/res/$resource" -Destination $destination
+}
+Invoke-AndroidTool $aapt @('compile', '--dir', "$work/res", '-o', "$work/res.zip")
 Invoke-AndroidTool $aapt @(
     'link', '-I', $androidJar, '--manifest', $manifest, '--custom-package', 'com.nurseseed.studio',
     '--java', "$work/src", '-o', "$work/base.apk", "$work/res.zip"
@@ -176,21 +196,36 @@ try {
     $apk.Dispose()
 }
 Invoke-AndroidTool $zipalign @('-f', '4', "$work/base.apk", "$work/aligned.apk")
-Protect-AndroidPackage "$work/aligned.apk" "$work/signed.apk"
-Invoke-AndroidTool $java @('-jar', $apksigner, 'verify', '--verbose', '--print-certs', "$work/signed.apk")
-Invoke-AndroidTool $zipalign @('-c', '4', "$work/signed.apk")
-$check = [IO.Compression.ZipFile]::OpenRead("$work/signed.apk")
+$candidate = "$work/aligned.apk"
+if (-not $CheckOnly) {
+    $candidate = "$work/signed.apk"
+    Protect-AndroidPackage "$work/aligned.apk" $candidate
+    Invoke-AndroidTool $java @('-jar', $apksigner, 'verify', '--verbose', '--print-certs', $candidate)
+}
+Invoke-AndroidTool $zipalign @('-c', '4', $candidate)
+$check = [IO.Compression.ZipFile]::OpenRead($candidate)
 try {
     if ($check.Entries.FullName.Where({$_.Contains('\')}).Count) {throw 'APK 中存在无法解析的路径。'}
-    foreach ($entry in @('classes.dex','assets/auth.txt','assets/ui/index.html') +
-       @([regex]::Matches($html, '(?:src|href)="([a-z0-9.-]+)"') | ForEach-Object {'assets/ui/' + $_.Groups[1].Value})) {
+    $expected = @('assets/auth.txt','assets/ui/buddy-data.js','assets/licenses/photo-sources.md') +
+        @($uiFiles | ForEach-Object { "assets/ui/$_" }) +
+        @($vendors | ForEach-Object { "assets/ui/$_.js"; "assets/licenses/$_-LICENSE.txt" })
+    $found = @($check.Entries.FullName.Where({ $_.StartsWith('assets/') }))
+    if (Compare-Object -ReferenceObject $expected -DifferenceObject $found -CaseSensitive) {
+        throw 'APK 静态资源与指定文件清单不符。'
+    }
+    foreach ($entry in @('classes.dex') + $expected +
+       @([regex]::Matches($html, '(?:src|href)="([a-z0-9_.-]+)"') | ForEach-Object {'assets/ui/' + $_.Groups[1].Value})) {
         if (!$check.GetEntry($entry).Length) {throw "APK 缺失 $entry"}
     }
 } finally { $check.Dispose() }
-New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
-$target = Join-Path $OutputDirectory ($LocalDemo ? '护研智核 本机联调.apk' : '护研智核 1.4.apk')
-Copy-Item -LiteralPath "$work/signed.apk" -Destination $target -Force
-Get-FileHash -Algorithm SHA256 -LiteralPath $target | Format-List
+if ($CheckOnly) {
+    Write-Output "Android 编译及 $($expected.Count) 项资源检查通过。未签名，未输出安装包。"
+} else {
+    New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
+    $target = Join-Path $OutputDirectory ($LocalDemo ? '护研智核 本机联调.apk' : '护研智核 1.6.apk')
+    Copy-Item -LiteralPath $candidate -Destination $target -Force
+    Get-FileHash -Algorithm SHA256 -LiteralPath $target | Format-List
+}
 if ((Resolve-Path -LiteralPath $work).Path -eq $work -and (Split-Path -Parent $work) -eq $buildRoot) {
     Remove-Item -LiteralPath $work -Recurse -Force
 }

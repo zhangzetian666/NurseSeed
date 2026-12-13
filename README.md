@@ -1,10 +1,10 @@
-# 护研智核 · NurseSeed 网页版和授权服务 1.5
+# 护研智核 · NurseSeed 多端工作台及授权服务 1.6
 
 面向护理科研与教学的浏览器、Windows x64 和 Android 工作台，配套手机号授权管理后台。另附独立的微信小程序 [nursebuddy](nursebuddy/) 和 [52 份 Word 资料](nursebuddy/resources/README.md)。微信小程序需自行绑定 AppID 并发布。
 
 ## 网页版
 
-在电脑或手机上用新版浏览器访问 `https://你的服务地址/app/`。从网站根路径也可以进入。管理入口保留在 `/admin`。Windows 和 Android 可继续使用 1.4 安装包。
+在电脑或手机上用新版浏览器访问 `https://你的服务地址/app/`。从网站根路径也可以进入。管理入口保留在 `/admin`。Windows 和 Android 旧版仍可登录，使用新版资料、检索和小程序码同步需要更新到 1.6。
 
 登录表单随首页返回，浏览器同时预取科研工具，验证通过才启动工作台。统计、文档和 PPT 导出组件按需加载。遇到超时可在原浏览器重试。若通过代理访问明显偏慢，可仅将本站设为直连。不要清除站点数据，以免丢失本地项目或占用新设备名额。
 
@@ -13,12 +13,12 @@
 网页版复用现有的项目、文献、统计、写作、模板和资料库。支持 CSV、TSV、XLSX、题录和图片导入、Word 和 PPTX 下载，PDF 可在浏览器打印时另存。原始表格只在页面内存处理。网页项目按账号在浏览器本地加密保存，请在清除站点数据前导出成果。浏览器、电脑客户端和安卓应用之间不自动同步项目。
 
 - 用户登录及文献索引请求使用同源 HTTPS 服务。检索词会转交所选公共索引。模型调用在确认后由浏览器直连用户配置的 HTTPS 服务，需允许跨域访问。密钥仅保留在本次页面会话，刷新后重新输入。
-- [网页版首页](docs/web-home.png) · [手机浏览器](docs/web-mobile.png) · [安装与升级](server/README.md)。完整的 Ubuntu 包含网页客户端。`NurseSeed-web-1.5.zip` 只包含静态资源，需配合同源 1.5 授权 API 使用。
+- [网页版首页](docs/web-home.png) · [手机浏览器](docs/web-mobile.png) · [安装与升级](server/README.md)。完整的 Ubuntu 包含网页客户端。`NurseSeed-web-1.6.zip` 只包含静态资源，需配合同源 1.6 授权 API 使用。
 - 运行 `python scripts/web_assets.py` 构建网页。安装服务端 Python 依赖、Node.js、Playwright 和 Edge 后依次执行 `node tests/web-files.cjs`、`node tests/web-start.cjs` 和 `node tests/web.cjs`。可设置环境变量 `PYTHON` 指向 Python 解释器。后两项共用 127.0.0.1 的 18996 端口、临时测试库和模拟文献响应。
 
 ## 手机号登录
 
-管理员在后台添加手机号并设置有效期。用户打开网页版、Windows 或 Android 1.4 客户端，输入已授权的 11 位大陆手机号即可登录。无需密码、验证码或短信。未授权、停用和过期的手机号均无法登录。
+管理员在后台添加手机号并设置有效期。用户打开网页版、Windows 或 Android 1.6 客户端，输入已授权的 11 位大陆手机号即可登录。无需密码、验证码或短信。未授权、停用和过期的手机号均无法登录。
 
 **手机号直接登录无法证明号码归属。** 知道有效手机号的人在有空余设备名额时也可以登录。请控制名单的知悉范围，避免使用真实患者信息。在需要核验使用者身份的环境中，应另行接入身份验证。
 
@@ -32,8 +32,9 @@
 
 - **多人管理**　主管理员登录后，打开「管理员设置」→「添加管理员」，填写同事的独立账号、初始密码和自己的当前密码。仅主管理员可增删普通管理员。每位管理员都可管理授权和设备、查看日志、修改自己的账号和密码。删除管理员或修改其登录信息会撤销该账号的全部管理会话。
 - **授权名单**　支持单条添加或一次粘贴最多 100 个号码，可备注科室、按尾号或备注搜索、筛选状态及延长有效期。有效期留空代表长期，填写日期则有效至该日结束（北京时间）。
+- **小程序码**　主管理员从 `/admin?view=mini-code` 上传或撤下正式小程序码。客户端登录、恢复前台及前台每 45 秒核对版本，变化时才重新取图。暂无统一图片时使用本机设置或标明为资料目录的网页码。不要上传开发者工具的临时登录码或预览码。
 - **操作日志**　保留最近 10,000 条记录，显示操作时间、操作人、掩码手机号、操作、平台和结果。用户端登录与退出单独标记。
-- [Windows 本机体验与 Android USB 联调](tests/localdemo/README.md)使用独立的本机授权库。正式版两端构建时需指定同一个 HTTPS 服务地址，见 [Ubuntu 部署和管理](server/README.md)。浏览器登录需先将后台升级至 1.5。
+- [Windows 本机体验与 Android USB 联调](tests/localdemo/README.md)使用独立的本机授权库。正式版两端构建时需指定同一个 HTTPS 服务地址，见 [Ubuntu 部署和管理](server/README.md)。网页和两端共用 1.6 后台。
 - 设备以系统用户或应用安装生成的随机 ID 计数，清除应用数据或重装可能要先解绑。不能凭此标识验证物理硬件。后台控制的是新版客户端的授权会话，旧版单机程序和已经导出的本地文件不会被远程禁用。
 
 [后台登录](docs/admin-login.png) · [设备列表](docs/admin-devices.png) · [管理员设置](docs/admin-settings.png) · [操作日志](docs/admin-logs.png) · [手机管理页面](docs/admin-mobile.png)
@@ -43,9 +44,15 @@
 ![医护资源首页](docs/home.png)
 
 1. 在「新建科研任务」选择角色、任务、科室、主题、材料和时间。任务卡给出下一步建议。选题页可整理 PICO 或 PECO 问题，并进行两独立组均值比较的样本量初估。
-2. 在「文献检索」输入关键词、作者、部分题名或 DOI。可切换检索字段，也可粘贴 doi.org 链接或输入「作者：李小妹」。结果在应用内逐批显示。打开摘要，勾选后点「加入项目」。先预览不会自动纳入证据表。摘要缺失时需查原文。
+2. 点击首页「联网查文献」，输入关键词、作者、部分题名、DOI 或 PMID，也可粘贴 doi.org 和 PubMed 文章链接。结果在应用内逐批显示。打开摘要，勾选后点「加入项目」。先预览不会自动纳入证据表。摘要缺失时需查原文。
 3. 在「数据统计」导入脱敏的 CSV、TSV 或 XLSX 首张表。旧 XLS 请在 Windows 打开或先转存。支持描述统计、Welch t、配对 t、列联表、Pearson 相关和一元线性回归。可导出异常清单、R 脚本与图表。品管圈提供十步向导、甘特图和柏拉图。
 4. 在「论文写作」编辑初稿和综述，在「成果工具箱」整理申报、伦理、投稿和带教材料。文稿可导出 Word 或 PDF。安卓端使用系统文件选择器和系统打印中的另存为 PDF。切换页面前请保存草稿。
+
+### 资料和草稿
+
+「nursebuddy」收录 52 份自制 Word 资料，包括 120 个选题的研究设计、文书范文、汇报讲稿、科研工具和 222 条术语。输入关键词时先查本机，点「联网查文献」再查询外部索引。科研助手的本机回答会列出相关的资料段落。资料和模板中的教学示例应与真实证据分开。
+
+论文和综述会引用项目中手动纳入的记录，提供可用的来源链接。12 类成果工具可以根据项目资料生成文稿、查看独立教学范文和撤回更新。已有手写内容会保留。缺少数据时需要作者补充实测结果、核对原文和伦理信息。
 
 ### 文献覆盖范围
 
@@ -85,9 +92,15 @@ Windows 端需要 .NET 10 SDK 与 Edge WebView2。Android 构建需要 Windows P
 
 # 检查 1,680 页模板、统计、题录和小程序，再用临时目录检查发布版
 node tests/check.cjs
+node tests/chat.cjs
+node tests/drafts.cjs
+node tests/android-mini.cjs
+node tests/buddy-literature.cjs
+node tests/buddy-package.cjs
+node tests/buddy-preview.cjs
 # 如已配置 Playwright 与 Edge，可直接读取签名 APK 测试手机页面和模拟原生桥
 node tests/android.cjs
-node tests/android.cjs '交付/本机联调 1.4/护研智核 本机联调.apk'
+node tests/android.cjs '交付/本机联调 1.6/护研智核 本机联调.apk'
 # 需先按 tests/localdemo/README.md 构建管理后台
 node tests/localdemo/check.cjs
 ./tests/smoke.ps1 -Published
@@ -96,7 +109,8 @@ node tests/localdemo/check.cjs
 # 在已安装 server/requirements.txt 的环境中执行
 python -m unittest discover -s server -p "test_*.py"
 python tests/AccessCheck/check.py
+dotnet run --project tests/WindowsCodeCheck
 python scripts/package-server.py
 ```
 
-`-Online` 依赖公共索引可用性。离线测试会在独立临时目录生成测试项目和导出文件，并用 Open XML SDK 校验 Office 文件。后台 EXE 的浏览器测试使用独立端口 18987 和 18988，.NET 登录集成测试使用 18997。Android 页面测试模拟原生桥，真机登录需另行验证。`package-server.py` 下载 Python 3.10 依赖并生成 Ubuntu 22.04 x86_64 压缩包及校验清单。构建产物保存在 `交付/`，本机联调文件位于 `交付/本机联调 1.4/`。管理员密码、密钥、用户数据和安卓签名文件不进入 Git。
+`-Online` 依赖公共索引可用性。离线测试会在独立临时目录生成测试项目和导出文件，并用 Open XML SDK 校验 Office 文件。后台 EXE 的浏览器测试使用独立端口 18987 和 18988，.NET 登录集成测试使用 18997。Android 页面测试模拟原生桥，真机登录需另行验证。`package-server.py` 下载 Python 3.10 依赖并生成 Ubuntu 22.04 x86_64 压缩包及校验清单。构建产物保存在 `交付/`，本机联调文件位于 `交付/本机联调 1.6/`。管理员密码、密钥、用户数据和安卓签名文件不进入 Git。

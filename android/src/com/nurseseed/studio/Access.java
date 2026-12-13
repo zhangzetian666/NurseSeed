@@ -15,6 +15,7 @@ final class Access {
     private final Vault vault;
     private final Context context;
     private String space = "";
+    private String miniCodeSha;
     private long checked;
 
     Access(Context context, Vault vault) { this.context=context; this.vault=vault; }
@@ -35,6 +36,26 @@ final class Access {
             return out.toString("UTF-8").trim();
         }
     }
+    private HttpURLConnection open(String endpoint) throws Exception {
+        String origin = read(context.getAssets().open("auth.txt"));
+        if (BuildMode.LOCAL_DEMO ? !origin.equals("http://127.0.0.1:18787")
+                : !origin.matches("https://[a-z0-9.-]+(:[0-9]{1,5})?")) throw new Exception("尚未配置授权服务。");
+        URL url = new URL(origin + "/api/" + endpoint);
+        return (HttpURLConnection)(BuildMode.LOCAL_DEMO ? url.openConnection(Proxy.NO_PROXY) : url.openConnection());
+    }
+    private static int post(HttpURLConnection conn, JSONObject data, String token, boolean image) throws IOException {
+        conn.setConnectTimeout(image ? 5000 : 10000);
+        conn.setReadTimeout(image ? 7000 : 13000);
+        conn.setInstanceFollowRedirects(false);
+        conn.setUseCaches(false);
+        conn.setRequestMethod("POST");
+        conn.setDoOutput(true);
+        conn.setRequestProperty("Content-Type","application/json");
+        if(!token.isEmpty()) conn.setRequestProperty("Authorization","Bearer "+token);
+        try(OutputStream out = conn.getOutputStream()) { out.write(data.toString().getBytes(StandardCharsets.UTF_8)); }
+        return conn.getResponseCode();
+    }
+
     synchronized JSONObject run(String op, JSONObject args) throws Exception {
         boolean login = op.equals("login");
         JSONObject deny = new JSONObject().put("authenticated",false);
@@ -46,9 +67,6 @@ final class Access {
             id = UUID.randomUUID().toString().replace("-","");
             vault.put("device", id);
         }
-        String origin = read(context.getAssets().open("auth.txt"));
-        if (BuildMode.LOCAL_DEMO ? !origin.equals("http://127.0.0.1:18787")
-                : !origin.matches("https://[a-z0-9.-]+(:[0-9]{1,5})?")) throw new Exception("尚未配置授权服务。");
         JSONObject data = new JSONObject().put("deviceId",id);
         if (login) {
             String phone = args.optString("phone");
@@ -57,22 +75,11 @@ final class Access {
                 .put("deviceName","Android · " + id.substring(0,6));
         }
 
-        URL url = new URL(origin+"/api/"+op);
-        HttpURLConnection conn = (HttpURLConnection)(BuildMode.LOCAL_DEMO
-            ? url.openConnection(Proxy.NO_PROXY) : url.openConnection());
+        HttpURLConnection conn = open(op);
         int status;
         JSONObject result;
         try {
-            conn.setConnectTimeout(10000);
-            conn.setReadTimeout(13000);
-            conn.setInstanceFollowRedirects(false);
-            conn.setUseCaches(false);
-            conn.setRequestMethod("POST");
-            conn.setDoOutput(true);
-            conn.setRequestProperty("Content-Type","application/json");
-            if(!login) conn.setRequestProperty("Authorization","Bearer "+token);
-            try(OutputStream out = conn.getOutputStream()) { out.write(data.toString().getBytes(StandardCharsets.UTF_8)); }
-            status = conn.getResponseCode();
+            status = post(conn, data, token, false);
             if(op.equals("logout")) return deny;
             if(!login && (status==401 || status==403)) {
                 space=""; vault.put("session",""); return deny;
@@ -100,6 +107,42 @@ final class Access {
         }
         space = suffix.toString();
         checked = SystemClock.elapsedRealtime();
-        return new JSONObject().put("authenticated",true).put("phone",number.substring(0,3)+"****"+number.substring(7));
+        JSONObject reply = new JSONObject().put("authenticated",true).put("phone",number.substring(0,3)+"****"+number.substring(7));
+        // Missing on older servers. Only an explicit empty string signals removal.
+        Object version = result.opt("miniCodeSha");
+        miniCodeSha = version instanceof String && ((String)version).matches("(?:[a-f0-9]{64})?") ? (String)version : null;
+        if (miniCodeSha != null) reply.put("miniCodeSha", miniCodeSha);
+        return reply;
+    }
+
+    // Run on the network pool. Only snapshot and recheck session state under the
+    // lock, so a slow or failed image cannot delay saves or periodic authorization.
+    String miniCode(String owner, String sha) throws Exception {
+        String id, token;
+        synchronized (this) {
+            if (!owner.equals(account()) || sha.isEmpty() || !sha.equals(miniCodeSha))
+                throw new Exception("小程序码版本已变更。");
+            id = vault.get("device");
+            token = vault.get("session");
+            if (id.isEmpty() || token.isEmpty()) throw new Exception("请重新登录。");
+        }
+        String image = MiniCode.cached(context, sha);
+        if (image == null) {
+            try {
+                JSONObject data = new JSONObject().put("deviceId", id).put("sha256", sha);
+                HttpURLConnection conn = open("mini-code");
+                try {
+                    if (post(conn, data, token, true) != 200) throw new IOException();
+                    image = MiniCode.read(context, conn, sha);
+                } finally { conn.disconnect(); }
+            } catch (Exception e) {
+                throw new Exception("小程序码暂不可用，请稍后重试。");
+            }
+        }
+        synchronized (this) {
+            if (!owner.equals(account()) || !sha.equals(miniCodeSha) || !token.equals(vault.get("session")))
+                throw new Exception("登录状态或小程序码已变更。");
+        }
+        return image;
     }
 }

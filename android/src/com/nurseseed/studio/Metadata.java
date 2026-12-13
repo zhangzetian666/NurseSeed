@@ -115,7 +115,11 @@ final class Metadata {
         return array == null || array.isNull(0) ? "" : array.optString(0, "");
     }
 
-    private static JSONObject crossrefPaper(JSONObject item) throws JSONException {
+    static String doiLink(String doi) throws Exception {
+        return doi.isEmpty() ? "" : "https://doi.org/" + escape(doi).replace("%2F", "/");
+    }
+
+    private static JSONObject crossrefPaper(JSONObject item) throws Exception {
         String doi = normalizeDoi(value(item, "DOI"));
         JSONObject issued = item.optJSONObject("issued");
         JSONArray dates = issued == null ? null : issued.optJSONArray("date-parts");
@@ -130,7 +134,7 @@ final class Metadata {
         }
         return paper("Crossref", "", doi, clean(first(item.optJSONArray("title"))),
                 String.join(", ", authors), clean(first(item.optJSONArray("container-title"))),
-                year, clean(value(item, "abstract")), doi.isEmpty() ? "" : "https://doi.org/" + doi,
+                year, clean(value(item, "abstract")), doiLink(doi),
                 "", value(item, "type"));
     }
 
@@ -198,7 +202,7 @@ final class Metadata {
         }
     }
 
-    private static JSONObject openAlexPaper(JSONObject item) throws JSONException {
+    private static JSONObject openAlexPaper(JSONObject item) throws Exception {
         String doi = normalizeDoi(value(item, "doi"));
         Matcher id = Pattern.compile("([0-9]{1,10})/?$").matcher(value(item.optJSONObject("ids"), "pmid"));
         String pmid = id.find() ? id.group(1) : "";
@@ -218,7 +222,7 @@ final class Metadata {
         }
         String source = value(item, "id");
         String link = source.matches("https://openalex\\.org/W[0-9]+") ? source : "";
-        if (!doi.isEmpty()) link = "https://doi.org/" + doi;
+        if (!doi.isEmpty()) link = doiLink(doi);
         link = landingPage(value(location, "landing_page_url"), link);
         String type = Boolean.TRUE.equals(item.opt("is_retracted")) ? "Retracted Publication" : value(item, "type");
         return paper("OpenAlex", pmid, doi, clean(value(item, "title")), String.join(", ", authors),

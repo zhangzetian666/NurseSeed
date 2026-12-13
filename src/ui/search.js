@@ -24,21 +24,18 @@ function searchParams(query, source, field) {
     if (!isLocalSource(source)) throw Error('请输入关键词、作者、部分题名或 DOI');
     return { query, source, field };
   }
-  let raw = query.replace(/^doi\s*[:：]\s*/i, '');
-  const url = /^https?:\/\/(?:dx\.)?doi\.org\//i.test(raw);
-  if (url) {
-    try {
-      raw = decodeURIComponent(new URL(raw).pathname.slice(1));
-    } catch {
-      throw Error('请核对 DOI 链接');
-    }
+  const pmid = articlePmid(query);
+  if (pmid && (/^(?:PMID|https?:\/\/)/i.test(query) || (field === 'any' && query.length >= 6))) {
+    if (isLocalSource(source)) return { query: pmid, source, field: 'any' };
+    return { query: pmid + '[uid]', source: source === 'auto' ? source : 'PubMed', field: 'any' };
   }
-  if (/^10\.\d{4,9}\/[^\s"\\]{1,225}$/i.test(raw)) {
+  const raw = articleDoi(query);
+  if (raw) {
     field = 'doi';
     query = raw;
-  } else if (field === 'doi' || url || /^doi\s*[:：]/i.test(query))
+  } else if (field === 'doi' || /^https?:\/\/(?:dx\.)?doi\.org\/|^doi\s*[:：]/i.test(query))
     throw Error('请填写完整 DOI 或 doi.org 文章链接');
-  else if (/^https?:\/\//i.test(query)) throw Error('请改用题名、作者或 DOI，避免发送网页地址');
+  else if (/^https?:\/\//i.test(query)) throw Error('请输入题名、作者、DOI 或 PubMed 文章链接');
   return { query: validate(query), source, field };
 }
 function projectMatches(x, r) {
@@ -95,9 +92,10 @@ function searchPanel() {
       .map((name) => btn(name, 'cnPick', name, '', 'link small'))
       .join('')}</div></div>
     <div class="searchLine">${searchSources(source)}<label><span class="srSearch">检索字段</span>${sel('searchField', Object.entries(searchFields), field)}</label>
-      ${inp('query', r?.query ?? p.query ?? '', '关键词、作者、部分题名或 DOI 链接', 'type="search" aria-label="检索词" autocomplete="off"')}
+      ${inp('query', r?.query ?? p.query ?? '', '关键词、作者、题名、DOI 或 PMID', 'type="search" aria-label="检索词" autocomplete="off"')}
       ${searchButton()}</div>
     <div id="searchContext" class="muted small">${searchContext(source)}</div>
+    <div class="pillset"><small>试试联网检索</small>${['住院患者跌倒', 'pressure injury nursing'].map((q) => btn(q, 'onlineQuery', q, 'search', 'chip')).join('')}${btn('示例文献 · 防跌研究', 'onlineQuery', '10.1136/bmj.39499.546030.BE', 'book-open', 'chip')}${btn('PRISMA 2020', 'onlineQuery', '10.1136/bmj.n71', 'book-open', 'chip')}</div>
     <details class="searchAdvanced"><summary>检索建议与历史记录</summary>
     ${suggestions.map((q, i) => `<div class="row"><b>${['项目主题', 'PubMed', 'Europe PMC'][i]}</b><span class="grow">${esc(q)}</span>${btn('填入', 'suggestQuery', i, '', 'link')}</div>`).join('')}
     <div class="row wrap"><small>万方、知网、维普网和中华医学会支持本地题录检索。在线索引的覆盖范围与各库不同。</small>${btn('核对 MeSH', 'open', 'https://meshb.nlm.nih.gov/', 'external-link', 'link small')}</div>
@@ -109,7 +107,7 @@ function searchStatus(r) {
   if (!r?.rows) return '';
   const loading = r.waiting.size > 0;
   return `<div class="between wrap"><div>${loading ? '<i class="searchProgress"></i>' : ''}<b>${loading ? '检索中' : r.local ? '项目内匹配' : '检索预览'} · ${r.rows.length} 条</b>　<span class="muted">${esc(searchFields[r.field])}　${esc(r.query || r.source)}</span></div>${btn(loading ? '停止等待' : '收起结果', 'resetSearch', '', 'x', 'link small')}</div>
- <div class="searchCounts">${r.indexes.map((index) => tag(index + ' ' + (r.waiting.has(index) ? '查询中' : r.errors[index] ? '请求失败' : r.counts[index] + ' 条'), r.errors[index] ? 'orange' : 'blue')).join('')}${r.duplicates ? tag('合并重复 ' + r.duplicates + ' 条', 'green') : ''}</div>
+ <div class="searchCounts">${r.rows.length ? tag('含摘要 ' + r.rows.filter((x) => x.summary).length + ' 条', 'green') : ''}${r.indexes.map((index) => tag(index + ' ' + (r.waiting.has(index) ? '查询中' : r.errors[index] ? '请求失败' : r.counts[index] + ' 条'), r.errors[index] ? 'orange' : 'blue')).join('')}${r.duplicates ? tag('合并重复 ' + r.duplicates + ' 条', 'green') : ''}</div>
  ${Object.entries(r.errors)
    .map(([name, msg]) => `<div class="searchFailure">${esc(name)}　${esc(msg)}</div>`)
    .join('')}`;
@@ -127,8 +125,8 @@ function previewRow(x, i, r) {
  ${ids ? `<small>${esc(ids)}</small>` : ''}
  <details ${r.expanded.has(i) ? 'open' : ''}><summary>${x.summary ? '查看摘要' : '查看题录详情'}</summary>
  <div class="text">${esc(x.summary || '此来源未提供摘要，可核对原文后在项目中补充证据笔记。')}</div>
- <div class="row wrap">${x.link ? btn('文章来源', 'open', x.link, 'external-link', 'link small') : ''}${x.full ? btn('PMC 全文', 'open', x.full, 'book-open', 'link small') : ''}${saved ? btn('阅读与提取', 'extract', saved.id, 'notebook-pen', 'link small') : ''}</div>
- </details>${x.summary ? '' : '<small class="noAbstract">未提供摘要</small>'}
+ </details>${x.summary ? `<p class="summaryLead">${esc(x.summary.slice(0, 150))}${x.summary.length > 150 ? '…' : ''}</p>` : '<small class="noAbstract">未提供摘要</small>'}
+ <div class="row wrap">${paperButtons(x, 'link small')}${saved ? btn('阅读与提取', 'extract', saved.id, 'notebook-pen', 'link small') : ''}</div>
  </div></article>`;
 }
 function searchPreview(r) {
@@ -141,7 +139,9 @@ function searchPreview(r) {
         ? '暂时无法取得检索结果，请检查网络或切换索引重试。'
         : r.local
           ? '当前项目未匹配到题录。可清空关键词、切换来源或导入题录。'
-          : '未检索到匹配记录。可缩短题名、切换作者字段，或核对 DOI。',
+          : r.field === 'author'
+            ? '当前索引未找到匹配作者。中文姓名可尝试拼音或用文章题名、DOI 检索，注意核对同名作者。'
+            : '未检索到匹配记录。可缩短题名、切换作者字段，或核对 DOI。',
       failed,
     );
   }
@@ -190,6 +190,15 @@ changes.source = (source) => {
     $('query').value =
       source === 'PubMed' ? en : source === 'Europe PMC' || source === '双库检索' ? eu : '';
   resetSearchPreview();
+};
+actions.onlineQuery = (query = '') => {
+  if (page !== 'lit' || $('modal').open) go('lit');
+  $('source').value = 'auto';
+  $('searchField').value = 'any';
+  $('query').value = query;
+  resetSearchPreview();
+  if (query.trim()) return actions.search();
+  $('query').focus();
 };
 actions.suggestQuery = (i) => {
   $('source').value = ['auto', 'PubMed', 'Europe PMC'][i];
@@ -266,6 +275,7 @@ actions.search = async () => {
   searchSessions.set(owner, r);
   $('searchResults').innerHTML = '';
   $('query').value = query;
+  $('source').value = source;
   $('searchField').value = field;
   $('searchContext').innerHTML = searchContext(source);
   if (local) {

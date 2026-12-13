@@ -389,6 +389,18 @@
     height: 88px;
     opacity: 0.85;
   }
+  .nurseMobile .hubHero .row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  .nurseMobile .hubHero .row > button:last-child {
+    grid-column: 1 / -1;
+    background: transparent;
+    border: 0;
+    min-height: 30px;
+    padding: 3px;
+  }
   .nurseMobile .hubHero :is(.btn, .primary) {
     min-height: 41px;
     padding: 8px 11px;

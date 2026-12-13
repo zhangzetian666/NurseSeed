@@ -98,6 +98,28 @@ add('科研工具', 'PICO 选题练习', '示例仅说明如何构建问题，�
   '请用自己的资料写出问题　________',
   '还需确认的资料与审批　________',
 ]);
+// Each resource carries its own worked example. IDs stay stable across upgrades.
+const topics = require('./buddy-topics.cjs');
+const { forms, talks, tools } = require('./buddy-examples.cjs');
+function expand(offset, rows, kind) {
+  rows.forEach((answers, i) => {
+    const record = items[offset + i];
+    if (answers.length !== (kind === 'topic' ? 10 : record.lines.length)) throw Error(record.id);
+    const prompts = record.lines.slice(0, answers.length);
+    record.lines = prompts.map((prompt, j) => {
+      const heading = prompt.split('\n')[0].replace(/　_*$/u, '');
+      if (answers[j].length < 40) throw Error(record.id + ' missing example');
+      return heading + '\n' + answers[j];
+    });
+    record.summary = kind === 'topic' ? '十个方向各附一个研究设计示例，含观察对象、数据来源与比较方法。'
+      : kind === 'talk' ? '八页教学示例，含每页讲述内容。模拟情境仅供练习。'
+      : '教学示例，供理解写法和结构。模拟情境不代表个人经历或真实研究结果。';
+  });
+}
+expand(0, topics, 'topic');
+expand(12, forms, 'form');
+expand(24, talks, 'talk');
+expand(40, tools, 'tool');
 const terms = Object.entries(glossary);
 for (let i = 0; i < terms.length; i += 30)
   add(

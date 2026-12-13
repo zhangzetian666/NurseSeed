@@ -20,6 +20,14 @@
 #bar:has(.hubMenu) > .grow {
   height: 100%;
 }
+.buddySearchLine {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  gap: 10px;
+}
+.buddySearchLine input {
+  min-width: 0;
+}
 .hubHero {
   background:
     radial-gradient(ellipse 28% 80% at 79% 86%, #34b5ab63, transparent),

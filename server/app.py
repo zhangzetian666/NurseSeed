@@ -12,11 +12,12 @@ import secrets
 from urllib.parse import urlsplit
 
 from cryptography.fernet import Fernet
-from flask import Flask, current_app, jsonify, request, session, render_template, redirect, url_for
+from flask import Flask, Response, current_app, jsonify, request, session, render_template, redirect, url_for
 from werkzeug.exceptions import HTTPException
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from literature import register_literature
+from mini_code import MAX_REQUEST, normalize_code
 from storage import Store, Refused, ADMIN_TTL, BAD_SESSION, PLATFORM_LABELS, TOKEN_TTL, ZONE
 
 WEB_COOKIE = "__Host-nurse-web"
@@ -115,8 +116,14 @@ def create_app(config, database, *, local_demo=False):
         if request.path.startswith("/admin"):
             if request.method == "POST":
                 csrf = session.get("csrf")
-                if (not csrf or not hmac.compare_digest(request.form.get("csrf", "").encode(), csrf.encode())
-                        or request.headers.get("Origin", config["origin"]) != config["origin"]):
+                if not csrf or request.headers.get("Origin", config["origin"]) != config["origin"]:
+                    raise Refused("页面已失效，请重新打开管理页。", 403)
+                if request.endpoint == "publish_code":
+                    if not store.is_admin(session.get("sid")):
+                        raise Refused("管理会话已到期，请重新登录。", 401)
+                    request.max_content_length = MAX_REQUEST
+                    request.max_form_parts = 6
+                if not hmac.compare_digest(request.form.get("csrf", "").encode(), csrf.encode()):
                     raise Refused("页面已失效，请重新打开管理页。", 403)
             elif "csrf" not in session:
                 session["csrf"] = secrets.token_urlsafe(32)
@@ -125,7 +132,7 @@ def create_app(config, database, *, local_demo=False):
     def headers(response):
         response.headers.update({
             "Cache-Control": "no-store",
-            "Content-Security-Policy": "default-src 'none'; style-src 'self'; form-action 'self'; "
+            "Content-Security-Policy": "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; "
                                        "base-uri 'none'; frame-ancestors 'none'",
             # Browsers send Origin: null on form POST under no-referrer.
             "Referrer-Policy": "same-origin",
@@ -152,6 +159,24 @@ def create_app(config, database, *, local_demo=False):
             return render_template("error.html", message=message), status
         return {"error": message}, status
 
+    def code_response(digest):
+        mime, data = store.code_image(digest)
+        return Response(data, mimetype=mime, headers={"Cross-Origin-Resource-Policy": "same-origin"})
+
+    @app.post("/api/mini-code")
+    @app.post("/api/web/mini-code")
+    def fetch_code():
+        store.rate("mini-code-ip", request.remote_addr or "unknown", 120, 60)
+        if request.path == "/api/web/mini-code":
+            require_web_session()
+            body = request.get_json()
+        else:
+            body = request.get_json()
+            if not isinstance(body, dict):
+                raise Refused("请发送 JSON 对象。")
+            store.session(body, request.headers.get("Authorization", ""))
+        return code_response(body.get("sha256"))
+
     @app.post("/api/login")
     @app.post("/api/session")
     @app.post("/api/logout")
@@ -176,7 +201,7 @@ def create_app(config, database, *, local_demo=False):
         body = web_body()
         store.rate("login-ip", request.remote_addr or "unknown", 30, 300)
         account = store.login({**body, "platform": "web"})
-        response = jsonify(phone=account["phone"], expiresAt=account["expiresAt"])
+        response = jsonify(phone=account["phone"], expiresAt=account["expiresAt"], miniCodeSha=account["miniCodeSha"])
         response.set_cookie(WEB_COOKIE, account["token"], max_age=TOKEN_TTL, **WEB_COOKIE_FLAGS)
         return response
 
@@ -200,7 +225,7 @@ def create_app(config, database, *, local_demo=False):
     def admin():
         if not store.is_admin(session.get("sid")):
             return render_template("login.html", notice=session.pop("notice", ""))
-        return render_template("accounts.html", **store.overview(
+        return render_template("accounts.html", notice=session.pop("notice", ""), **store.overview(
             sid=session["sid"],
             page=request.args.get("page", 1, type=int), filter=request.args.get("filter", "all"),
             view=request.args.get("view", "accounts")))
@@ -234,6 +259,36 @@ def create_app(config, database, *, local_demo=False):
         if not store.is_admin(session.get("sid")):
             raise Refused("管理会话已到期，请重新登录。", 401)
         store.rate("admin-action", session["sid"], 60, 60)
+
+    @app.get("/admin/mini-code/<digest>")
+    def preview_code(digest):
+        require_admin()
+        return code_response(digest)
+
+    @app.post("/admin/mini-code/upload")
+    def publish_code():
+        return change_code(True)
+
+    @app.post("/admin/mini-code/remove")
+    def remove_code():
+        return change_code(False)
+
+    def change_code(publish):
+        require_admin()
+        sid = session["sid"]
+        try:
+            store.check_code_owner(sid)
+            if request.form.get("confirm") != ("publish" if publish else "remove"):
+                raise Refused("请先核对小程序码并确认操作。")
+            if publish and (len(request.files) != 1 or len(request.files.getlist("image")) != 1):
+                raise Refused("请仅选择一张小程序码。")
+            image = normalize_code(request.files["image"]) if publish else None
+            store.change_code(sid, request.form.get("previous"), image)
+        except Refused:
+            store.audit("mini_publish" if publish else "mini_remove", success=False, sid=sid)
+            raise
+        session["notice"] = ("小程序码已发布，请用微信核对下方预览。" if publish else "已移除正式小程序码。")
+        return redirect(url_for("admin", view="mini-code"), 303)
 
     def verify_current(action, owner_only=False):
         sid = session["sid"]
@@ -367,7 +422,7 @@ if __name__ == "__main__":
         logging.getLogger("waitress").setLevel(logging.CRITICAL)
         serve(create_app(json.loads(CONFIG.read_text("utf-8")), DATABASE),
               host="127.0.0.1", port=8787, threads=6, connection_limit=100, channel_timeout=30,
-              max_request_body_size=65536, expose_tracebacks=False,
+              max_request_body_size=MAX_REQUEST + 1, expose_tracebacks=False,
               trusted_proxy="127.0.0.1", trusted_proxy_count=1,
               trusted_proxy_headers={"x-forwarded-for", "x-forwarded-proto"})
     else:

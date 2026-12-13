@@ -127,8 +127,8 @@ PY
 fi
 "$python" -m pip install --disable-pip-version-check --only-binary=:all: "${pip_source[@]}" -r requirements.txt
 "$python" -m pip check
-"$python" -m unittest -q test_auth test_literature
-install -m 0644 app.py storage.py literature.py requirements.txt "$appdir/"
+"$python" -m unittest -q test_auth test_literature test_mini_code
+install -m 0644 app.py storage.py literature.py mini_code.py requirements.txt "$appdir/"
 install -m 0644 templates/*.html "$appdir/templates/"
 install -m 0644 static/admin.css "$appdir/static/"
 if [[ -s web/index.html ]]; then
@@ -300,15 +300,20 @@ server {
     error_log /dev/null crit;
     client_max_body_size 64k;
     add_header Strict-Transport-Security "max-age=86400" always;
+    proxy_http_version 1.1;
+    proxy_set_header Host \$host;
+    proxy_set_header X-Forwarded-For \$remote_addr;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header Connection "";
+    proxy_read_timeout 30s;
 $(web_block)
+    # 2 MiB image plus up to 16 KiB of multipart framing, only on this exact path.
+    location = /admin/mini-code/upload {
+        client_max_body_size 2064k;
+        proxy_pass http://127.0.0.1:8787;
+    }
     location / {
         proxy_pass http://127.0.0.1:8787;
-        proxy_http_version 1.1;
-        proxy_set_header Host \$host;
-        proxy_set_header X-Forwarded-For \$remote_addr;
-        proxy_set_header X-Forwarded-Proto https;
-        proxy_set_header Connection "";
-        proxy_read_timeout 30s;
     }
 }
 NGINX

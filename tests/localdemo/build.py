@@ -1,4 +1,5 @@
 """Run inside a Windows virtual environment with the pinned demo dependencies."""
+import argparse
 from pathlib import Path
 import subprocess
 import sys
@@ -7,7 +8,9 @@ from notices import write_notices
 
 ROOT = Path(__file__).resolve().parents[2]
 TMP = ROOT / "build" / "localdemo"
-DIST = ROOT / "交付" / "本机联调 1.4"
+parser = argparse.ArgumentParser()
+parser.add_argument("--dist", type=Path, default=ROOT / "交付" / "本机联调 1.6")
+DIST = parser.parse_args().dist.resolve()
 TMP.mkdir(parents=True, exist_ok=True)
 subprocess.run([
     sys.executable, "-m", "PyInstaller", "--onefile", "--console", "--noconfirm",

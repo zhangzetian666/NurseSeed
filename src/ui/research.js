@@ -290,7 +290,93 @@ function infer(q) {
   return [i < 0 ? S.level : i, i < 0 ? '低' : q.length > 8 ? '较高' : '中'];
 }
 const chatList = () => (p ? p.chat : S.messages);
-function localReply(q, l) {
+// Work only with local text. Never forward a whole question to a literature index.
+function questionTerms(q) {
+  const tokens = new Set();
+  for (const w of q.toLowerCase().match(/[a-z][a-z0-9]{1,}|[\u4e00-\u9fff]{2,}/g) || []) {
+    if (/^[a-z]/.test(w)) tokens.add(w);
+    else for (let i = 0; i < w.length - 1; i++) tokens.add(w.slice(i, i + 2));
+  }
+  for (const filler of '怎么 什么 如何 问题 研究 可以 护理 是否 需要 哪些 一个 进行 这个 帮我 有哪 我想 怎样 给我 拟写 一下 科研 的是 解释 资料'.split(' '))
+    tokens.delete(filler);
+  return [...tokens];
+}
+function buddyMatches(q) {
+  if (typeof buddyItems === 'undefined') return [];
+  const tokens = questionTerms(q), text = q.toLowerCase();
+  if (!tokens.length) return [];
+  const intent = /ppt|汇报|演讲|讲稿|查房|答辩/i.test(q) ? '汇报提纲'
+    : /申请书|模板|晋升|投稿|进修计划|审稿|伦理申请|讲义|登记|分镜/.test(q) ? '文书模板'
+      : /自测|考题|出题/.test(q) ? '自测'
+        : /选题|研究方向|设计课题/.test(q) ? '选题库'
+          : /检索|筛选|证据提取|品管圈|pico/i.test(q) ? '科研工具' : '';
+  // Common prompts use different words from the exercise titles. Select a useful
+  // worked paragraph when a question names a whole tool rather than one section.
+  const suggested = [
+    [/检索|查文献|文献筛选/, 'nb042', 1],
+    [/提取证据|证据提取|证据矩阵/, 'nb043', 5],
+    [/知情同意|伦理申请/, 'nb017', 1],
+    [/申请书|课题立项|科研立项/, 'nb016', 1],
+    [/品管圈|QCC/i, 'nb041', 2],
+    [/PICO/i, 'nb044', 4],
+  ].find(([pattern]) => pattern.test(q));
+  const score = (s) => tokens.reduce((sum, k) => sum + Number(s.includes(k)), 0);
+  const results = [];
+  for (const doc of buddyItems) {
+    const title = doc.title.toLowerCase().split(' · ')[0];
+    const label = title.length >= 2 && text.includes(title);
+    const preferred = doc.id === suggested?.[1] && !['汇报提纲', '自测'].includes(intent);
+    const head = (label ? 16 : 0) + score(title) * 4 + (preferred ? 16 : 0);
+    const rows = doc.lines.map((line, i) => {
+      const full = line.toLowerCase();
+      const term = doc.category === '术语卡';
+      const subject = full.split(term ? '　' : '\n')[0].replace(/^\d+[.　]\s*/, '');
+      const exact = subject.length > 1 && text.includes(subject);
+      const hits = score(full);
+      let rank = score(subject) * 4 + hits;
+      if (exact) rank += term ? 16 : 8;
+      if (term && !exact) rank = 0;
+      return { line, i, rank };
+    }).sort((a, b) => b.rank - a.rank);
+    let rank = head + rows[0].rank;
+    if (doc.category === intent) rank += 9;
+    if (doc.category === '选题库' && intent === '选题库' && !head && !rows[0].rank &&
+        doc.title.startsWith((p?.dept || '内科') + ' · ')) rank += 5;
+    if (doc.category === '自测' && intent !== '自测') rank -= 8;
+    if ((!head && !rows[0].rank && rank <= 9) || rank < 4) continue;
+    let best = rows[0];
+    const subject = best.line.split('\n')[0].toLowerCase();
+    if (preferred && !tokens.some((t) => subject.includes(t) && !title.includes(t)))
+      best = rows.find((r) => r.i === suggested[2]) || best;
+    if (!best.rank && doc.category === '汇报提纲') best = rows[1];
+    results.push({ id: doc.id, title: doc.title, rank, excerpt: best.line, section: best.i + 1 });
+  }
+  results.sort((a, b) => b.rank - a.rank);
+  return results.filter((x) => x.rank >= results[0].rank * 0.55).slice(0, 2);
+}
+function chatReadingLinks(message) {
+  const docs = (message.readings || []).map((id) => buddyItems.find((doc) => doc.id === id)).filter(Boolean);
+  if (!docs.length) return '';
+  return `<div class="pillset">${docs.map((doc) => btn('查看原文 · ' + doc.title, 'buddyView', doc.id, 'book-open', 'chip')).join('')}</div>`;
+}
+function chatLookupTerm(q) {
+  // The optional suggestion comes from a fixed public vocabulary, never a substring of private chat history.
+  const hit = mesh.find(([pattern]) => new RegExp(pattern).test(q));
+  return hit ? hit[0].split('|').find((k) => q.includes(k)) || hit[2] : '';
+}
+actions.chatLookup = (term) => {
+  modal('联网查文献',
+    field('检索关键词', inp('chatKeyword', term, '输入主题词、作者、题名或 DOI', 'maxlength="200"')) +
+      note('点击“开始检索”后仅发送此处的检索词。请勿填写个人信息。问答记录和资料摘录不会发送给文献库。'),
+    btn('前往文献页', 'chatLibrary', '', 'library') + primary('开始检索', 'chatSearch', '', 'search'));
+};
+actions.chatLibrary = () => actions.onlineQuery();
+actions.chatSearch = () => {
+  const keyword = validate(val('chatKeyword'));
+  if (!keyword) throw Error('请先输入检索词');
+  return actions.onlineQuery(keyword);
+};
+function localReply(q, l, matched = []) {
   let term = Object.keys(glossary)
       .filter((k) => k.length > 1 && q.toLowerCase().includes(k.toLowerCase()))
       .sort((a, b) => b.length - a.length)[0],
@@ -307,15 +393,22 @@ function localReply(q, l) {
           : /PPT|汇报/i.test(q)
             ? '把要回答的问题放在第一页，再各用一页说明证据、方法和发现。结尾列出局限与来源。'
             : `先把「${t}」缩小为能观察、能计数的具体问题，优先明确人群和结果。`;
+  if (/检索|查文献/.test(q) && p?.topic) {
+    const [cn, en] = strategy(p.topic);
+    main += `\n结合当前项目，可先试“${cn}”。PubMed 检索式草案为 ${en}。这是检索建议，尚未联网查询。`;
+  }
+  if (matched.length && !term && /选题|方向|模板|申请书|晋升|讲义|汇报|进修/.test(q)) {
+    main = `可以先看《${matched[0].title}》中的具体写法。摘录是教学示例，不能当作你已完成的工作或研究结果。`;
+  }
   let hint = p ? plan(p)[1] : '可以先新建科研任务，选科室和手头材料。';
   let levelsText = [
-    `比如研究跌倒，可以先问“这个月病区发生几次跌倒，一共观察了多少患者日？”\n下一步，${hint}`,
-    `练习题目：${topic}\n今天先写清研究对象和想观察的变化，明天用两组词检索，第三天核对相近研究。${hint}`,
+    `把问题拆成“关注谁、观察什么、怎样知道发生了变化”。\n下一步，${hint}`,
+    `先写清研究对象和想观察的变化，再用两组词检索，逐项核对相近研究。${hint}`,
     `围绕「${topic}」先界定纳排标准、测量工具和观察时间。描述现状可用横断面设计，比较发生风险需确认时间顺序并考虑队列设计。${hint}`,
     `方法复核 · ${topic}\n预先指定主要结局、估计目标与最小有意义差异。检查选择偏倚、混杂及失访机制。比较完整病例与替代假设下的结果，避免由关联推断因果。`,
     `课题论证 · ${topic}\n对照最新系统评价核实缺口。多中心先统一数据字典、授权与结局判定，分配统计、协调、质控责任。预设中心效应处理、偏倚审查和停止规则，先以可行性指标决定是否扩展。`,
   ];
-  return main + '\n\n' + levelsText[l];
+  return matched.length && l < 2 ? main : main + '\n\n' + levelsText[l];
 }
 const depth = [
   '大白话，一例和下一步',
@@ -324,18 +417,34 @@ const depth = [
   '讨论偏倚、争议、局限和替代设计',
   '给出研究纲领、证据缺口和团队分工',
 ];
-pages.chat = () =>
-  `<div class="narrow stack">${title('科研助手', p ? p.topic : '通用咨询 · 创建项目后可结合项目材料回答', btn('回答偏好', 'profile', '', 'sliders-horizontal'))}<div class="card stack"><div class="between wrap"><div class="pillset">${['看懂版', '实操版', '前沿版'].map((s, i) => btn(s, 'depth', [0, 2, 4][i], '', 'chip ' + ((S.level < 2 ? 0 : S.level === 2 ? 1 : 2) === i ? 'active' : ''))).join('')}</div>${tag(levels[S.level] + ' · ' + (S.auto ? '自动识别' : '固定'), 'green')}</div><div class="stack" id="history" style="max-height:37vh;overflow:auto">${
-    chatList().length
-      ? chatList()
-          .slice(-20)
-          .map(
-            (m) =>
-              `<div class="msg you">${esc(m.q)}</div><div><small>${esc(m.source)}　·　L${m.l}　·　${esc(m.signal || '手动选择')}　·　建议需复核</small><div class="msg">${esc(m.a)}</div></div>`,
-          )
-          .join('')
-      : `<h3>想先弄清哪个问题？</h3>${note('本地助手提供科研术语解释和流程建议。需要结合具体材料自由问答时，请在设置中连接模型。')}`
-  }</div><div class="pillset">${btn('引导我提问', 'clarify', '', 'wand-sparkles', 'soft')}${['什么是 PICO？', '如何做文献检索？', '我该怎样选择统计方法？'].map((s) => btn(s, 'prompt', s, '', 'chip')).join('')}</div>${area('q', '', '输入研究问题，请勿提供患者身份信息。', 3, 'maxlength="1800"')}<div class="between wrap"><small id="qscore">${p ? '已关联项目 · ' + p.papers.filter((x) => x.status === '纳入').length + ' 篇纳入文献' : '可先描述科室、关注对象与想观察的结果'}</small><div class="row">${btn('本地解答', 'answer', '', 'book-open')}${S.model ? primary('预览并提问', 'answer', 'ai', 'sparkles') : goBtn('连接模型', 'settings', 'settings-2', 'soft')}</div></div>${chatList().length ? `<div class="pillset">${btn('太难了', 'feedbackLevel', '-1', 'arrow-down', 'chip')}${btn('太简单', 'feedbackLevel', '1', 'arrow-up', 'chip')}${btn('导出问答', 'chatWord', '', 'download', 'chip')}${btn('清空问答', 'clearChat', '', '', 'chip')}</div>` : ''}</div></div>`;
+pages.chat = () => {
+  const count = typeof buddyItems === 'undefined' ? 0 : buddyItems.length;
+  const history = chatList().slice(-20).map((m) =>
+    `<div class="msg you">${esc(m.q)}</div><div class="stack">
+       <div class="between wrap"><small>${esc(m.source)}　·　L${m.l}　·　${esc(m.signal || '手动选择')}　·　建议需复核</small>
+       ${btn('查相关文献', 'chatLookup', chatLookupTerm(m.q), 'search', 'link')}</div>
+       ${chatReadingLinks(m)}<div class="msg">${esc(m.a)}</div></div>`,
+  ).join('');
+  const samples = ['什么是 PICO？', 'ICU 谵妄筛查如何选题？', '科研项目申请书怎么写？', '如何做文献检索？', '我该怎样选择统计方法？'];
+  return `<div class="narrow stack">${title('科研助手', p ? p.topic : '通用咨询 · 创建项目后可结合项目材料回答',
+    btn('回答偏好', 'profile', '', 'sliders-horizontal'))}
+    <div class="card stack">
+      <div class="between wrap"><div class="pillset">${['看懂版', '实操版', '前沿版'].map((s, i) =>
+        btn(s, 'depth', [0, 2, 4][i], '', 'chip ' + ((S.level < 2 ? 0 : S.level === 2 ? 1 : 2) === i ? 'active' : ''))).join('')}</div>
+        ${tag(levels[S.level] + ' · ' + (S.auto ? '自动识别' : '固定'), 'green')}</div>
+      <div class="between wrap"><div class="pillset">
+        ${goBtn('浏览 ' + count + ' 份科研资料', 'buddy', 'book-open', 'soft')}
+        ${btn('联网查文献', 'chatLookup', '', 'search', 'soft')}</div><small>本地解答无需联网</small></div>
+      <div class="stack" id="history" style="max-height:40vh;overflow:auto">${history ||
+        `<h3>想先弄清哪个问题？</h3>${note('本地解答可匹配选题、文书范文、汇报讲稿和科研术语，点原文可阅读全文并下载 Word。教学材料不能替代论文证据。')}`}</div>
+      <div class="pillset">${btn('引导我提问', 'clarify', '', 'wand-sparkles', 'soft')}${samples.map((s) => btn(s, 'prompt', s, '', 'chip')).join('')}</div>
+      ${area('q', '', '输入研究问题，请勿提供患者身份信息。', 3, 'maxlength="1800"')}
+      <div class="between wrap"><small id="qscore">${p ? '已关联项目 · ' + p.papers.filter((x) => x.status === '纳入').length + ' 篇纳入文献' : '可先描述科室、关注对象与想观察的结果'}</small>
+        <div class="row wrap">${btn('本地解答', 'answer', '', 'book-open', S.model ? 'btn' : 'primary')}
+        ${S.model ? primary('预览并提问', 'answer', 'ai', 'sparkles') : goBtn('连接模型', 'settings', 'settings-2', 'soft')}</div></div>
+      ${history ? `<div class="pillset">${btn('太难了', 'feedbackLevel', '-1', 'arrow-down', 'chip')}${btn('太简单', 'feedbackLevel', '1', 'arrow-up', 'chip')}${btn('导出问答', 'chatWord', '', 'download', 'chip')}${btn('清空问答', 'clearChat', '', '', 'chip')}</div>` : ''}
+    </div></div>`;
+};
 inputs.q = (q) => {
   let missing = ['科室', '对象', '结果', '任务'].filter(
     (_, i) =>
@@ -369,7 +478,10 @@ actions.feedbackLevel = (n) => {
   toast('已调整难度，可重新提问');
 };
 function scrollChat() {
-  if ($('history')) $('history').scrollTop = $('history').scrollHeight;
+  const box = $('history');
+  const turns = box?.querySelectorAll('.msg.you');
+  const last = turns?.[turns.length - 1];
+  if (last) box.scrollTop += last.getBoundingClientRect().top - box.getBoundingClientRect().top;
 }
 actions.answer = (ai) => {
   let q = validate(val('q'));
@@ -377,8 +489,9 @@ actions.answer = (ai) => {
   let [l, signal] = S.auto ? infer(q) : [S.level, ''];
   let list = chatList(),
     active = p;
+  const matches = buddyMatches(q);
   function add(a, source) {
-    list.push({ q, l, a, source, signal: signal ? '识别置信度 ' + signal : '' });
+    list.push({ q, l, a, source, readings: matches.map((x) => x.id), signal: signal ? '识别置信度 ' + signal : '' });
     if (list.length > 60) list.shift();
     S.level = l;
     persist('科研问答');
@@ -388,9 +501,9 @@ actions.answer = (ai) => {
     } else toast('答复已存入原会话');
   }
   if (!ai) {
-    let sources = retrieve(q);
+    let sources = retrieve(q, false, matches);
     return add(
-      localReply(q, l) +
+      localReply(q, l, matches) +
         (sources.length ? '\n\n本机资料摘录 · 按关键词匹配，请对照原文\n' + sources.join('\n\n') : ''),
       sources.length ? '本地规则 + 资料摘录' : '本地规则',
     );
@@ -398,8 +511,8 @@ actions.answer = (ai) => {
   let refs = (p?.papers || [])
     .filter((x) => x.status === '纳入')
     .slice(0, 4)
-    .map((x) => `${x.title} ${x.doi || x.pmid}\n${x.summary.slice(0, 650)}`);
-  let lib = retrieve(q, true);
+    .map((x) => `${x.title} ${x.doi || x.pmid || ''}\n${(x.summary || '').slice(0, 650)}`);
+  let lib = retrieve(q, true, matches);
   let text = validate(
     [
       depth[l],
@@ -407,7 +520,7 @@ actions.answer = (ai) => {
       ...refs,
       ...lib,
       ...list.slice(-2).map((x) => x.q),
-      '本次问题：' + q,
+      '本次问题　' + q,
     ]
       .filter(Boolean)
       .join('\n\n'),
@@ -443,34 +556,10 @@ actions.clearChat = () =>
     },
     true,
   );
-// Rank explicitly registered, unexpired knowledge by matching CJK bigrams and English terms.
-function retrieve(q, forModel = false) {
-  const tokens = new Set(
-    q
-      .toLowerCase()
-      .match(/[a-z0-9]{3,}|[\u4e00-\u9fff]{2,}/g)
-      ?.flatMap((w) =>
-        /^[a-z0-9]/.test(w) ? [w] : Array.from({ length: w.length - 1 }, (_, i) => w.slice(i, i + 2)),
-      ) || [],
-  );
-  for (const w of [
-    '怎么',
-    '什么',
-    '如何',
-    '问题',
-    '研究',
-    '可以',
-    '护理',
-    '是否',
-    '需要',
-    '哪些',
-    '一个',
-    '进行',
-    '这个',
-    '帮我',
-  ])
-    tokens.delete(w);
-  return S.library
+// Private knowledge requires a separate opt-in for model use, even in the preview.
+function retrieve(q, forModel = false, matched = buddyMatches(q)) {
+  const tokens = questionTerms(q);
+  const registered = S.library
     .filter((x) => inForce(x) && (!forModel || x.use))
     .map((x) => {
       let head = x.title.toLowerCase(),
@@ -492,6 +581,8 @@ function retrieve(q, forModel = false) {
     .sort((a, b) => b.score - a.score)
     .slice(0, 3)
     .map(({ x, excerpt }) => `${x.title}（来源 ${x.source}）\n${excerpt}`);
+  return registered.concat(matched.map(({ title, section, excerpt }) =>
+    `nursebuddy 教学资料《${title}》第 ${section} 项\n${excerpt}`));
 }
 const clarifiers = [
   ['你关注哪一类人？', '确定入组范围，减少不同人群混在一起造成的偏差。'],

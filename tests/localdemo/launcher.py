@@ -143,10 +143,10 @@ class LocalServer:
         return app
 
     def api(self, env, start_response):
-        # The USB tunnel may only reach device login APIs. It never serves the administrator UI.
+        # The USB tunnel may only reach native client APIs. It never serves the administrator UI.
         if (env.get("REMOTE_ADDR") != HOST or env.get("HTTP_HOST") != self.api_address
                 or env.get("REQUEST_METHOD") != "POST" or env.get("HTTP_ORIGIN") is not None
-                or env.get("PATH_INFO") not in ("/api/login", "/api/session", "/api/logout")):
+                or env.get("PATH_INFO") not in ("/api/login", "/api/session", "/api/logout", "/api/mini-code")):
             start_response("404 Not Found", [("Content-Type", "text/plain")])
             return [b"Not found"]
         env["HTTP_HOST"] = self.address
@@ -224,7 +224,7 @@ def main():
                 input("按回车退出。")
             return 1
         server = create_server(local, sockets=[sock], threads=5, channel_timeout=20,
-                               max_request_body_size=65536, expose_tracebacks=False)
+                               max_request_body_size=service.MAX_REQUEST + 1, expose_tracebacks=False)
         worker = threading.Thread(target=server.run, daemon=True)
         worker.start()
         api = None
@@ -241,7 +241,7 @@ def main():
             if not api:
                 print("请在记录旧版名单后关闭旧版服务。新版会自动接入用户端。", flush=True)
             print(f"""
-  护研智核  |  授权管理 1.4
+  护研智核  |  授权管理 1.6
 
   管理地址   {local.origin}/admin
   本机数据   {directory}

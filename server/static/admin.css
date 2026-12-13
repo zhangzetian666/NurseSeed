@@ -121,6 +121,18 @@ summary { cursor:pointer }
 .settings.owner { grid-template-columns:1.2fr 1fr; max-width:1180px }
 .credentials { padding:clamp(18px,2vw,28px); min-width:0 }
 .credentials h2 svg { color:var(--teal) }
+.code-picture { display:grid; place-items:center; width:min(100%,262px); aspect-ratio:1; border-radius:16px; margin:26px auto 20px; background:white; border:1px solid var(--line); padding:12px }
+.code-picture img { width:100%; height:100%; object-fit:contain; min-width:0; min-height:0 }
+.code-empty { color:#547686; background:#f5faf9; border:1px dashed #b5cfcd; text-align:center }
+.code-empty strong { display:block; margin-top:12px }
+.code-empty svg { color:#8aadaa }
+.code-preview p { margin:0 0 10px }
+.code-preview>small { margin-top:4px }
+.code-editor .fields { grid-template-columns:minmax(0,1fr) }
+.code-editor input[type=file] { padding:8px; font-size:13px }
+.code-editor .code-confirm { display:flex; align-items:flex-start; gap:8px; font-size:13px; font-weight:400 }
+.code-editor input[type=checkbox] { flex:none; width:16px; height:16px; min-height:0; margin:2px 0; accent-color:var(--teal) }
+.code-remove { margin-top:22px; padding-top:12px; border-top:1px solid var(--line) }
 .member { display:grid; grid-template-columns:36px minmax(0,1fr) auto; align-items:center; gap:13px; padding:19px 0; border-top:1px solid var(--line); overflow-wrap:anywhere }
 .member strong { font-size:15px }
 .member small { margin-top:4px }
@@ -235,7 +247,7 @@ footer button { padding:6px; min-height:32px; min-width:32px }
   .intro { display:none }
   .sidebar { padding:13px 10px 9px }
   .side-top { margin-bottom:11px }
-  .sidebar nav a { flex-direction:column; font-size:12px; gap:4px; padding:8px 1px }
+  .sidebar nav a { flex-direction:column; font-size:clamp(10px,3vw,12px); gap:4px; padding:8px 1px }
   .side-top .brand svg { width:34px; height:34px }
   .side-top .brand { font-size:17px; gap:9px }
   .brand small { font-size:9px }

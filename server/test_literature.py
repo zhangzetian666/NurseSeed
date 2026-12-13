@@ -118,6 +118,16 @@ class LiteratureTests(unittest.TestCase):
         self.assertEqual(self.https.call_count, 2)
         self.assertEqual(self.connection.getresponse.call_count, 4)
 
+    def test_pubmed_ignores_related_article_identifiers(self):
+        ids = {"esearchresult": {"idlist": ["123"]}}
+        other = XML.replace("<ArticleIdList>", "<ReferenceList><Reference><ArticleIdList>") \
+                   .replace("</ArticleIdList>", "</ArticleIdList></Reference></ReferenceList>")
+        missing = other.replace("<PMID>123</PMID>", "<CommentsCorrections><PMID>123</PMID></CommentsCorrections>")
+        self.connection.getresponse.side_effect = [Response(ids), Response(other), Response(ids), Response(missing)]
+        row, = self.search("PubMed", "pressure injury")
+        self.assertEqual((row["pmid"], row["doi"], row["full"]), ("123", "", ""))
+        self.assertEqual(self.search("PubMed", "pressure injury"), [])
+
     def test_pubmed_empty_and_forbidden_dtd(self):
         self.connection.getresponse.side_effect = [
             Response({"esearchresult": {"idlist": []}}),

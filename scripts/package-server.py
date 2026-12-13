@@ -9,7 +9,7 @@ from web_assets import build as build_web
 
 ROOT = Path(__file__).resolve().parents[1]
 SERVER = ROOT / "server"
-OUTPUT = ROOT / "交付" / "NurseSeed-server-1.5-ubuntu22.04-x64.tar.gz"
+OUTPUT = ROOT / "交付" / "NurseSeed-server-1.6-ubuntu22.04-x64.tar.gz"
 
 
 def main():
@@ -19,7 +19,8 @@ def main():
         wheels = folder / "wheelhouse"
         wheels.mkdir(parents=True)
         build_web(folder / "web")
-        files = ["app.py", "storage.py", "literature.py", "deploy.sh", "requirements.txt", "test_auth.py", "test_literature.py", "README.md",
+        files = ["app.py", "storage.py", "literature.py", "mini_code.py", "deploy.sh", "requirements.txt",
+                 "test_auth.py", "test_literature.py", "test_mini_code.py", "README.md",
                  "static/admin.css", *[p.relative_to(SERVER) for p in (SERVER / "templates").glob("*.html")]]
         for rel in files:
             target = folder / rel

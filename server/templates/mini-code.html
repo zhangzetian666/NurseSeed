@@ -1,0 +1,53 @@
+{% set version = mini_code.sha256 if mini_code else '' %}
+<div class="settings owner code-settings">
+  <section class="sheet credentials code-preview">
+    <div class="between">
+      <h2>{{icon('mini',21)}}nursebuddy</h2>
+      {% if mini_code %}<span class="tag good">已发布</span>{% else %}<span class="tag soft">未设置</span>{% endif %}
+    </div>
+    {% if mini_code %}
+    <a class="code-picture" href="{{url_for('preview_code', digest=version)}}" target="_blank" rel="noopener">
+      <img src="{{url_for('preview_code', digest=version)}}" alt="当前发布的 nursebuddy 小程序码，点击查看原图">
+    </a>
+    <p>用微信扫码，确认打开的是自己的 nursebuddy 正式版。</p>
+    <small>更新于 {{mini_code.updated|localtime}}　版本 {{version[:12]}}</small>
+    {% else %}
+    <div class="code-picture code-empty">
+      <div>{{icon('mini',42)}}<strong>尚未发布小程序码</strong></div>
+    </div>
+    <p>请先在微信后台发布 nursebuddy。正式版上线后，下载对应的小程序码并在这里上传。</p>
+    {% endif %}
+    <small>支持同步的客户端将在下次登录或会话验证时检查更新。</small>
+  </section>
+  <section class="sheet credentials code-editor">
+    {% if is_owner %}
+    <h2>{{icon('batch',21)}}{{'替换' if mini_code else '上传'}}正式小程序码</h2>
+    <p>仅使用自有小程序的正式码。请勿上传第三方码、体验码或临时码。系统只能检查图片格式，不能核实归属或有效期。</p>
+    <form action="{{url_for('publish_code')}}" method="post" enctype="multipart/form-data" class="fields">
+      {{token()}}<input type="hidden" name="previous" value="{{version}}">
+      <label>小程序码图片
+        <input type="file" name="image" accept="image/png,image/jpeg" required>
+        <small>PNG 或 JPEG，最大 2 MB，宽高均不超过 2048 像素。上传后会重新编码并移除附带信息。</small>
+      </label>
+      <label class="code-confirm"><input type="checkbox" name="confirm" value="publish" required>
+        我已扫码确认属于本方正式版，同意{{'替换现有码' if mini_code else '发布'}}。
+      </label>
+      <button class="primary">确认{{'替换' if mini_code else '发布'}}</button>
+    </form>
+    {% if mini_code %}
+    <form action="{{url_for('remove_code')}}" method="post" class="code-remove">
+      {{token()}}<input type="hidden" name="previous" value="{{version}}">
+      <button class="link red" type="button" popovertarget="remove-code">移除小程序码</button>
+      <section class="panel small-panel" id="remove-code" popover>
+        <div class="between"><h2>移除小程序码</h2>{{close('remove-code')}}</div>
+        <p>服务端将停止分发当前版本。此操作不会注销微信小程序，也不会改变手机号授权或设备绑定。</p>
+        <button name="confirm" value="remove" class="danger">确认移除</button>
+      </section>
+    </form>
+    {% endif %}
+    {% else %}
+    <h2>{{icon('shield',21)}}仅可查看</h2>
+    <p>仅主管理员能发布、替换或移除小程序码。如需更新，请联系主管理员。</p>
+    {% endif %}
+  </section>
+</div>

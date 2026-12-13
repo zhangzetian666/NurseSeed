@@ -2,11 +2,11 @@
 const pw = require('playwright'),
   path = require('path'),
   fs = require('fs'),
+  { createHash } = require('node:crypto'),
   assert = require('node:assert/strict');
 (async () => {
-  const b = await pw.chromium.launch({ channel: 'msedge', headless: true });
   const zip = require('../src/vendor/jszip.js');
-  const apk = await zip.loadAsync(fs.readFileSync(process.argv[2] || '交付/护研智核 1.4.apk'));
+  const apk = await zip.loadAsync(fs.readFileSync(process.argv[2] || '交付/护研智核 1.6.apk'));
   const real = path.resolve('build/android-smoke');
   fs.mkdirSync(real, { recursive: true });
   assert(!apk.file('assets/ui/qa.js'));
@@ -14,6 +14,7 @@ const pw = require('playwright'),
   assert(apk.file('classes.dex'));
   const origin = await apk.file('assets/auth.txt').async('string');
   assert(origin === 'http://127.0.0.1:18787' || origin.startsWith('https://'));
+  const b = await pw.chromium.launch({ channel: 'msedge', headless: true });
   try {
     const page = await b.newPage({
       viewport: { width: 390, height: 844 },
@@ -21,6 +22,7 @@ const pw = require('playwright'),
       hasTouch: true,
       deviceScaleFactor: 2,
     });
+    await page.clock.install();
     page.setDefaultTimeout(7000);
     const errors = [],
       calls = [];
@@ -28,6 +30,14 @@ const pw = require('playwright'),
       state = '',
       saved = 0;
     const account = { phone: '13800000000' };
+    const images = new Map();
+    const advertise = (image) => {
+      const hash = createHash('sha256').update(Buffer.from(image.split(',')[1], 'base64')).digest('hex');
+      images.set(hash, image);
+      account.miniCodeSha = hash;
+    };
+    const downloads = () => calls.filter((op) => op === 'miniCode').length;
+    let failCode = false;
     page.on('pageerror', (e) => {
       errors.push(e.message);
       console.warn(e.message);
@@ -75,6 +85,12 @@ const pw = require('playwright'),
         case 'session':
           value = session ? { ...account, authenticated: true } : { authenticated: false };
           break;
+        case 'miniCode':
+          assert(session && req.sha256 && req.sha256 === account.miniCodeSha);
+          assert(images.has(req.sha256));
+          if (failCode) return { id, error: '测试下载失败' };
+          value = images.get(req.sha256);
+          break;
         case 'init':
           assert(session);
           value = { test: false, hasKey: false, state };
@@ -96,9 +112,14 @@ const pw = require('playwright'),
       return { id, value };
     });
     await page.addInitScript(() => {
+      window.delivered = { session: 0, miniCode: 0 };
       window.NurseSeedAndroid = {
         postMessage(message) {
-          window.simulate(message).then((reply) => window.nurseReceive(reply));
+          const op = JSON.parse(message).op;
+          window.simulate(message).then((reply) => {
+            window.nurseReceive(reply);
+            if (Object.hasOwn(window.delivered, op)) window.delivered[op]++;
+          });
         },
       };
     });
@@ -131,13 +152,69 @@ const pw = require('playwright'),
     await snap('login');
     await check('login');
     assert.equal(await page.isVisible('#root'), false);
+    const firstCode = 'data:image/png;base64,' + await apk.file('assets/ui/buddy.png').async('base64');
+    const nextCode = await page.evaluate(() => {
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 32;
+      canvas.getContext('2d').fillRect(0, 0, 32, 32);
+      return canvas.toDataURL('image/jpeg');
+    });
+    const thumbnail = '.resourceOpen[data-x="mini"] .qrThumb img';
+    const popup = '#modal[open] .qrDetail[data-mini]';
+    async function expectImage(selector, src) {
+      await page.waitForFunction(([target, expected]) => {
+        const img = document.querySelector(target);
+        return img?.getAttribute('src') === expected && img.naturalWidth > 0;
+      }, [selector, src]);
+    }
+    async function refresh(periodic = false) {
+      const before = await page.evaluate(() => window.delivered.session);
+      await page.clock.fastForward(periodic ? 45000 : 1200);
+      if (!periodic) await page.evaluate(() => window.nurseResume());
+      await page.waitForFunction((n) => window.delivered.session > n && !document.getElementById('signIn').disabled, before);
+    }
+    advertise(firstCode);
     await page.fill('#account', account.phone);
     assert.equal(await page.locator('#passcode').count(), 0);
     await page.tap('#signIn');
     await page.waitForSelector('#mobileMenu');
     assert.equal(session, true);
+    await expectImage(thumbnail, firstCode);
+    assert.equal(downloads(), 1);
     await snap('home');
     await check('home');
+    await refresh(true); // A periodic check with an unchanged hash should not download again.
+    assert.equal(downloads(), 1);
+    await page.tap('.resourceOpen[data-x="mini"]');
+    await page.tap('[data-a="buddyQR"]');
+    await expectImage(popup + ' img', firstCode);
+    assert.match(await page.innerText(popup), /后台小程序码/);
+    advertise(nextCode);
+    failCode = true;
+    await refresh();
+    await page.waitForFunction(() => window.delivered.miniCode === 2);
+    await expectImage(popup + ' img', firstCode);
+    failCode = false;
+    await refresh();
+    await expectImage(popup + ' img', nextCode);
+    assert.equal(downloads(), 3);
+    await refresh();
+    assert.equal(downloads(), 3);
+    delete account.miniCodeSha; // Legacy servers do not signal removal.
+    await refresh();
+    await expectImage(popup + ' img', nextCode);
+    account.miniCodeSha = '';
+    await refresh();
+    await expectImage(popup + ' img', 'buddy.png');
+    assert.match(await page.innerText(popup), /网页码/);
+    assert.equal(downloads(), 3);
+    await page.tap('#modal [data-a="close"]');
+    await page.tap('#mobileTabs [data-x="home"]');
+    await expectImage(thumbnail, 'buddy.png');
+    advertise(nextCode);
+    await refresh();
+    await expectImage(thumbnail, nextCode);
+    assert.equal(downloads(), 4);
     await page.tap('#mobileTabs [data-x="gallery"]');
     await snap('gallery');
     await check('gallery');
@@ -161,11 +238,19 @@ const pw = require('playwright'),
     assert(calls.includes('export'));
     await page.evaluate('persist()');
     assert(saved > 0);
+    assert(!state.includes(nextCode) && !state.includes(account.miniCodeSha));
     const expected = JSON.parse(state).projects.length;
     await page.reload();
     await page.waitForSelector('#mobileMenu');
     assert.equal(await page.evaluate('S.projects.length'), expected);
     await page.evaluate("go('settings')");
+    await page.waitForSelector('#miniSettings [data-a="buddyQR"]');
+    await page.fill('#model', 'unsaved-settings');
+    account.miniCodeSha = '';
+    await refresh();
+    await page.waitForSelector('#miniSettings [data-a="loadMini"]');
+    assert.equal(await page.inputValue('#model'), 'unsaved-settings');
+    await page.fill('#model', '');
     await snap('settings');
     await check('settings');
     await page.tap('[data-a="logout"]');

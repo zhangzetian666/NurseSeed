@@ -5,7 +5,7 @@ if($ExePath){$exe=$ExePath}elseif(!$Published){
  dotnet build "$root/src/Studio.csproj" --configuration Release --nologo
  if($LASTEXITCODE){throw 'Build failed'}
  $exe="$root/src/bin/Release/net10.0-windows/win-x64/护研智核.exe"
-}else{$exe="$root/交付/护研智核 1.4.exe"}
+}else{$exe="$root/交付/护研智核 1.6.exe"}
 $opts=@('--self-test')
 if($Online){$opts+='--network-test'}
 $proc=Start-Process -FilePath $exe -ArgumentList $opts -WindowStyle Hidden -PassThru

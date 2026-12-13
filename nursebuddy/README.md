@@ -1,17 +1,26 @@
-# nursebuddy
+# nursebuddy 2.0
 
-护理科研资料小程序源码。主页提供 52 份自制 Word 资料，覆盖 12 个科室的 120 个选题方向、文书模板、汇报提纲、自测、科研工具与术语卡。可搜索、分类、收藏、浏览全文、复制内容，并使用 PICO 工具组织研究问题。资料用于学习和汇报准备，临床内容与方法选择需专业复核。
+护理科研微信小程序。首页可查 52 份项目自制 Word 资料，含 12 个科室的 120 个选题与设计示例、12 套文书、12 套八页汇报讲稿、4 组互动自测、4 份科研工具及 222 条术语。示例仅作科研学习与教学演练，请辨别模拟情境、核对原文，不把范文当成真实经历或研究结果。
 
-## 在微信开发者工具中预览
+## 本机使用
 
-1. 导入包含 `project.config.json` 的 `nursebuddy` 目录。当前配置为 `touristappid`，使用测试模式或填写自己的小程序 AppID。不要将 AppSecret 或个人开发者配置提交至代码库。
-2. 编译后打开任一资料，点「下载并打开 Word」，在预览右上角菜单保存或转发。再次进入同一资料会重用相同文件路径。应用不设下载次数或会员限制。收藏和最近打开记录存储在本机。
-3. 上线前用自己的 AppID 进行真机预览，检查文件打开、分享及隐私说明，按账号要求提交审核和发布。获得正式小程序码后，在 Windows 版「设置 → 导入小程序码」选择 PNG 或 JPG 图片。
+在微信开发者工具选择「小程序 → 导入项目」，指向含 project.config.json 的目录，使用自己的小程序 AppID。无须配置云开发或提供 AppSecret。客户端不会向用户索取手机号，收藏、浏览和文档打开记录、测验成绩及主动保存的 PICO 草稿留在当前设备。请勿填写身份信息或个人病历。
 
-当前桌面端默认二维码链接到 [GitHub 资料目录](resources/README.md)。它可用来获取文档。微信正式小程序尚未上线。
+打开资料可查看全文、复制、收藏和下载。Word 内容在包内，通过微信文档预览菜单另存或转发，重复打开复用同一文件路径，不设下载次数限制。分享只包含资料编号或工具入口。
 
-## 更新资料
+## 联网查文献
 
-`lib/buddy-data.js` 是桌面端与小程序共用的资料索引和正文，`lib/word-data.js` 存放小程序可本地写出的 Word 数据。`resources/` 提供网页下载的同一批文件，打包微信小程序时忽略该目录。使用 `wx.openDocument` 打开文档，无需登录或访问远端文件服务器。
+输入关键词、题名、作者、DOI 或 PMID。点击检索会把检索词发送至相应的公共学术索引。返回的题录可直接浏览，摘要与开放全文取决于来源是否提供。未对接需单独授权的收费数据库。微信中可复制文章链接在浏览器核查。
 
-在仓库根目录修改 `scripts/resources.cjs` 或引用的主题、术语和题库，然后运行 `node scripts/resources.cjs` 与 `node tests/check.cjs`。文件编号同时用于本机收藏和最近记录，更新内容时保留既有编号。模拟微信接口的测试验证文件字节、搜索和收藏逻辑，真机验证需另行完成。
+正式使用前，在小程序的开发管理、开发设置、服务器域名中将以下两个地址加入 request 合法域名，并刷新开发者工具的项目配置。
+
+- https://api.crossref.org
+- https://www.ebi.ac.uk
+
+若域名尚未生效或索引超时，本机资料库和下载仍能使用。不要关闭域名或证书安全校验。真机确认下载、分享、联网和隐私说明，再由账号负责人提交审核。临时预览码仅用于预览，发布后使用公众平台下载的正式小程序码。
+
+## 从仓库构建
+
+仓库保留 touristappid。依次运行 `node scripts/resources.cjs`、`node scripts/buddy-preview.cjs`、`node scripts/package-buddy.cjs --appid 你的小程序AppID`。AppID 只写入本次交付 ZIP。不要提交个人配置、AppSecret 或登录资料。使用 `node tests/check.cjs`、`node tests/buddy-package.cjs`、`node tests/buddy-preview.cjs`、`node tests/buddy-literature.cjs` 验证。电脑装有微信开发者工具时，可运行 `./scripts/check-buddy-wechat.ps1` 独立检查 WXML、WXSS。
+
+资源由 scripts/resources.cjs 与同目录 buddy-topics.cjs、buddy-examples.cjs 生成；更新时保留原编号。resources/ 仅用于独立下载，正式打包不重复打入。图片用 Node 和 sharp 运行 scripts/buddy-art.cjs 生成。

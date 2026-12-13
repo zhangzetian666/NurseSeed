@@ -288,7 +288,8 @@ def _pubmed(index, query, field):
 
     rows = []
     for entry in root.findall("PubmedArticle")[:15]:
-        pmid = entry.findtext(".//PMID")
+        # A nested correction or reference can carry another article's PMID.
+        pmid = entry.findtext("./MedlineCitation/PMID")
         if pmid not in ids:
             continue
         identifiers = {e.get("IdType"): content(e) for e in entry.findall("./PubmedData/ArticleIdList/ArticleId")}

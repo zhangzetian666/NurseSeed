@@ -2,6 +2,7 @@
 import base64
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
+import hashlib
 import hmac
 import re
 import secrets
@@ -28,6 +29,7 @@ EVENTS = {
     "enable": "启用授权", "disable": "停用并下线", "logout_all": "全部设备下线",
     "logout": "强制下线", "unbind": "解绑并下线", "delete": "删除授权",
     "admin_add": "新增管理员", "admin_delete": "删除管理员",
+    "mini_publish": "发布小程序码", "mini_remove": "移除小程序码",
 }
 
 
@@ -111,6 +113,11 @@ CREATE INDEX IF NOT EXISTS quota_expiry ON quotas(until);
 CREATE TABLE IF NOT EXISTS audit(
   id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, masked_enc BLOB,
   action TEXT NOT NULL, platform TEXT NOT NULL, success INTEGER NOT NULL, actor_enc BLOB
+);
+CREATE TABLE IF NOT EXISTS mini_code(
+  id INTEGER PRIMARY KEY CHECK(id=1), sha256 TEXT NOT NULL,
+  updated INTEGER NOT NULL, mime TEXT NOT NULL CHECK(mime IN ('image/png','image/jpeg')),
+  image_enc BLOB NOT NULL
 );
 """
 
@@ -236,8 +243,42 @@ class Store:
         if not user:
             raise Refused("管理会话已到期，请重新登录。", 401)
         if owner_only and user["id"] != 1:
-            raise Refused("仅主管理员可以管理其他管理员。", 403)
+            raise Refused("仅主管理员可以执行此操作。", 403)
         return user
+
+    @staticmethod
+    def _mini_sha(db):
+        row = db.execute("SELECT sha256 FROM mini_code WHERE id=1").fetchone()
+        return row[0] if row else ""
+
+    def check_code_owner(self, sid):
+        # Reject non-owners before spending resources on image decoding.
+        with self.connection() as db:
+            self._active_admin(db, sid, owner_only=True)
+
+    def change_code(self, sid, previous, image):
+        with self.connection(True) as db:
+            actor = self._active_admin(db, sid, owner_only=True)
+            if previous != self._mini_sha(db):
+                raise Refused("小程序码已经更新，请刷新页面核对后再操作。", 409)
+            if image is None:
+                if not db.execute("DELETE FROM mini_code WHERE id=1").rowcount:
+                    raise Refused("当前没有可移除的小程序码。", 404)
+                self.record(db, "mini_remove", actor=actor)
+            else:
+                mime, data = image
+                db.execute("INSERT OR REPLACE INTO mini_code VALUES(1,?,?,?,?)",
+                           (hashlib.sha256(data).hexdigest(), int(time.time()), mime, self.cipher.encrypt(data)))
+                self.record(db, "mini_publish", actor=actor)
+
+    def code_image(self, digest):
+        if not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest):
+            raise Refused("请指定有效的小程序码版本。")
+        with self.connection() as db:
+            row = db.execute("SELECT mime,image_enc FROM mini_code WHERE id=1 AND sha256=?", (digest,)).fetchone()
+        if not row:
+            raise Refused("小程序码未发布或该版本已失效。", 404)
+        return row["mime"], self.cipher.decrypt(row["image_enc"])
 
     def credentials(self, username=None, *, sid=None, owner_only=False):
         with self.connection() as db:
@@ -380,7 +421,7 @@ class Store:
                            VALUES(?,?,?,?,?,?,?,?,?)""", (uid, slot, fp, platform, encrypted_name,
                                                          now, now, digest, expires))
             self.record(db, "login", phone, platform)
-            return {"token": token, "phone": phone, "expiresAt": expires}
+            return {"token": token, "phone": phone, "expiresAt": expires, "miniCodeSha": self._mini_sha(db)}
 
     def session(self, data, authorization, logout=False, *, web=False):
         auth = re.fullmatch(r"Bearer ([A-Za-z0-9_-]{43})", authorization, re.IGNORECASE | re.ASCII)
@@ -401,7 +442,7 @@ class Store:
                 return {"ok": True}
             if found["seen"] + 60 <= now:
                 db.execute("UPDATE devices SET seen=? WHERE id=?", (now, found["id"]))
-            return {"phone": self.decrypt(found["phone_enc"]),
+            return {"phone": self.decrypt(found["phone_enc"]), "miniCodeSha": self._mini_sha(db),
                     "expiresAt": min(found["expires"], found["expires_at"] or found["expires"])}
 
     def authorize(self, raw, note="", expires="", *, sid=None):
@@ -540,7 +581,7 @@ class Store:
             "expiring": "a.enabled=1 AND a.expires_at>:now AND a.expires_at<=:soon",
             "full": "(SELECT COUNT(*) FROM devices WHERE account=a.id)=2",
         }
-        if filter not in filters or view not in ("accounts", "devices", "logs", "settings"):
+        if filter not in filters or view not in ("accounts", "devices", "logs", "settings", "mini-code"):
             raise Refused("筛选条件不正确。")
         accounts, devices, logs, admins = [], [], [], []
         page = max(1, min(page, 100000))
@@ -552,6 +593,9 @@ class Store:
             admin = self._active_admin(db, sid) if sid else db.execute("SELECT * FROM operators WHERE id=1").fetchone()
             username = self.decrypt(admin["username_enc"]) if admin else ""
             is_owner = bool(admin and admin["id"] == 1)
+            code = None
+            if view == "mini-code":
+                code = db.execute("SELECT sha256,updated FROM mini_code WHERE id=1").fetchone()
             if is_owner and view == "settings":
                 admins = [dict(id=row["id"], username=self.decrypt(row["username_enc"]),
                                created=row["created"], is_owner=row["id"] == 1)
@@ -600,6 +644,6 @@ class Store:
                         accounts.append(user)
         pages = max(1, (matched + PAGE_SIZE - 1) // PAGE_SIZE)
         return dict(view=view, username=username, accounts=accounts, devices=devices, logs=logs,
-                    is_owner=is_owner, admins=admins,
+                    is_owner=is_owner, admins=admins, mini_code=code,
                     totals=totals, query=query, filter=filter, now=now, page=page, pages=pages,
                     matched=matched, more=page < pages)
