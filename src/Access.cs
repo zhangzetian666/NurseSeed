@@ -19,7 +19,7 @@ internal sealed partial class Studio
     string space = "";
     string SpaceFile(string name) => test ? name : space.Length != 0 ? name + "-" + space : throw new Exception("请登录后使用。");
     bool Authorized => test || (space.Length > 0 && Environment.TickCount64 - lastCheck < 90000);
-    async Task<object> Authenticate(string op, string phone, string code)
+    async Task<object> Authenticate(string op, string phone)
     {
         if (test) return new { authenticated = true };
         await authLock.WaitAsync();
@@ -28,7 +28,9 @@ internal sealed partial class Studio
             var token = op == "login" ? "" : ReadSecret("session");
             if (op == "logout") { space = ""; WriteSecret("session", ""); }
             if (op != "login" && token.Length == 0) return new { authenticated = false };
-#if LOCAL_DEMO
+#if ACCESS_CHECK && LOCAL_DEMO
+            if (AuthUrl != "http://127.0.0.1:18997") throw new Exception("无效的测试地址。");
+#elif LOCAL_DEMO
             if (AuthUrl != "http://127.0.0.1:18787")
                 throw new Exception("联调版仅支持本机授权后台。");
 #else
@@ -40,8 +42,8 @@ internal sealed partial class Studio
             using var req = new HttpRequestMessage(HttpMethod.Post, AuthUrl + "/api/" + op);
             if (op == "login")
             {
-                if (!Regex.IsMatch(phone, @"^1[3-9][0-9]{9}$") || !Regex.IsMatch(code, @"^[0-9]{8}$")) throw new Exception("请核对手机号和 8 位登录码。");
-                req.Content = JsonContent.Create(new { phone, code, deviceId, platform = "windows", deviceName = "Windows 电脑 · " + deviceId[..6] });
+                if (!Regex.IsMatch(phone, @"^1[3-9][0-9]{9}$")) throw new Exception("请核对 11 位手机号。");
+                req.Content = JsonContent.Create(new { phone, deviceId, platform = "windows", deviceName = "Windows 电脑 · " + deviceId[..6] });
             }
             else
             {

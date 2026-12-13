@@ -7,8 +7,8 @@ fail(){ printf '%s\n' "$*" >&2; exit 1; }
 usage(){
     cat <<'HELP'
 sudo bash deploy.sh auth.example.com --cert /full/path/fullchain.pem /full/path/privkey.pem
-sudo bash deploy.sh auth.example.com --letsencrypt contact@example.com
-sudo bash deploy.sh PUBLIC_IPV4 --letsencrypt contact@example.com
+sudo bash deploy.sh auth.example.com --letsencrypt [contact@example.com]
+sudo bash deploy.sh PUBLIC_IPV4 --letsencrypt [contact@example.com]
 --letsencrypt accepts the Let's Encrypt subscriber agreement and requests a public certificate.
 Set NURSE_ADMIN_USERNAME and NURSE_ADMIN_PASSWORD_FILE for unattended initialization.
 The password file must be absolute, root-owned and mode 0600.
@@ -24,9 +24,12 @@ if [[ $mode == --cert && $# == 4 ]]; then
     for f in "$cert" "$key"; do
         [[ $f =~ ^/[a-zA-Z0-9./_-]+$ && -r $f ]] || fail '证书和密钥请使用可读取的绝对路径。'
     done
-elif [[ $mode == --letsencrypt && $# == 3 ]]; then
-    email=$3
-    [[ $email == *@*.* ]] || fail '请填写证书联系邮箱。'
+elif [[ $mode == --letsencrypt && ( $# == 2 || $# == 3 ) ]]; then
+    contact=(--register-unsafely-without-email)
+    if [[ $# == 3 ]]; then
+        [[ $3 == *@*.* ]] || fail '请填写有效的证书联系邮箱，或省略邮箱。'
+        contact=(--email "$3")
+    fi
     cb=$(command -v certbot || true)
     if [[ -z $cb && -x /snap/bin/certbot ]]; then cb=/snap/bin/certbot; fi
     [[ -n $cb ]] || fail '请安装 Certbot 5.4 或更高版本。'
@@ -211,7 +214,7 @@ if [[ $mode == --letsencrypt ]]; then
         args=(-d "$host")
         if [[ $kind == ip ]]; then args=(--ip-address "$host" --preferred-profile shortlived); fi
         "$cb" certonly --webroot --webroot-path "$root" --non-interactive --agree-tos \
-          --cert-name nurseseed-auth --email "$email" "${args[@]}"
+          --cert-name nurseseed-auth "${contact[@]}" "${args[@]}"
     fi
     # The distribution's Certbot timer can renew first. Whichever timer wins,
     # reload only for this certificate, without touching anyone else's hooks.

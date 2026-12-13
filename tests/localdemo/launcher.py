@@ -138,7 +138,7 @@ class LocalServer:
 
         @app.post("/api/<operation>")
         def pending(operation):
-            return {"error": "请先在本机后台创建管理员账号，再生成登录码。"}, 503
+            return {"error": "请先在本机后台创建管理员账号，再使用已授权的手机号登录。"}, 503
 
         return app
 
@@ -241,13 +241,15 @@ def main():
             if not api:
                 print("请在记录旧版名单后关闭旧版服务。新版会自动接入用户端。", flush=True)
             print(f"""
-  护研智核  |  授权管理 1.3
+  护研智核  |  授权管理 1.4
 
   管理地址   {local.origin}/admin
   本机数据   {directory}
 
-  首次使用请在浏览器创建管理员账号，以后使用同一账号和密码登录。
-  请使用演示信息。可通过「护研智核 本机联调.exe」体验用户端。
+  首次使用请在浏览器创建主管理员账号，以后使用自己的账号和密码登录。
+  主管理员可在「管理员设置」中添加其他管理员。
+  请使用演示信息。在「护研智核 本机联调.exe」中输入已授权的手机号即可登录。
+  首次创建后台时会自动授权演示号码 {PHONE}。
   保持本窗口开启。输入 stop 后回车可停止后台，保存的账号及授权仍会保留。
 """, flush=True)
             if not args.no_open:

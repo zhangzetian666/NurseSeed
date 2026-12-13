@@ -42,7 +42,7 @@ internal sealed partial class Studio : Form
     public Studio(string path, bool testing)
     {
         root = path; test = testing;
-        Text = "护研智核 1.2  ·  NurseSeed";
+        Text = "护研智核 1.4  ·  NurseSeed";
 #if LOCAL_DEMO
         Text += "  ·  仅供本机联调  ·  演示号码 13900000000";
 #endif
@@ -117,7 +117,7 @@ internal sealed partial class Studio : Form
             string Arg(string key) => msg.TryGetProperty(key, out var item) ? item.GetString() ?? "" : "";
             object? value = true;
             var op = Arg("op");
-            if (op is "login" or "session" or "logout") value = await Authenticate(op, Arg("phone"), Arg("code"));
+            if (op is "login" or "session" or "logout") value = await Authenticate(op, Arg("phone"));
             else if (!Authorized) throw new Exception("登录已过期，请重新登录。");
             else switch (op)
                 {

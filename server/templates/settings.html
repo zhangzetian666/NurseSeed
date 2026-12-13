@@ -1,12 +1,72 @@
-<section class="sheet credentials">
-  <h2>{{icon('shield',21)}}登录凭据</h2>
-  <p>更新账号或密码后，需要使用新凭据重新登录。</p>
-  <form method="post" action="/admin/credentials" class="fields">
-    {{token()}}
-    <label>管理员账号<input name="username" autocomplete="username" value="{{username}}" required minlength="3" maxlength="32" pattern="[a-zA-Z0-9._\-]{3,32}"><small>3～32 位，支持英文字母、数字、点、下划线和短横线。</small></label>
-    <label>当前密码<input name="current_password" type="password" autocomplete="current-password" maxlength="256" required></label>
-    <label>新密码<input name="new_password" type="password" autocomplete="new-password" minlength="{{password_min}}" maxlength="128" placeholder="{{password_min}}～128 个字符" required></label>
-    <label>确认新密码<input name="confirm_password" type="password" autocomplete="new-password" minlength="{{password_min}}" maxlength="128" placeholder="再次输入新密码" required></label>
-    <button class="primary">保存修改并重新登录</button>
-  </form>
-</section>
+{% macro account_fields(value='', creating=false) %}
+<label>{{'新管理员账号' if creating else '管理员账号'}}
+  <input name="username" autocomplete="{{'off' if creating else 'username'}}" value="{{value}}" required minlength="3" maxlength="32" pattern="[a-zA-Z0-9._\-]{3,32}">
+  <small>3～32 位，支持英文字母、数字、点、下划线和短横线。</small>
+</label>
+<label>{{'初始密码' if creating else '新密码'}}
+  <input name="{{'password' if creating else 'new_password'}}" type="password" autocomplete="new-password" minlength="{{password_min}}" maxlength="128" placeholder="{{password_min}}～128 个字符" required>
+</label>
+<label>{{'确认初始密码' if creating else '确认新密码'}}
+  <input name="confirm_password" type="password" autocomplete="new-password" minlength="{{password_min}}" maxlength="128" placeholder="再次输入密码" required>
+</label>
+{% endmacro %}
+
+{% macro verify_self(manager=false) %}
+<label>{{'主管理员密码' if manager else '当前密码'}}
+  <input name="current_password" type="password" autocomplete="current-password" maxlength="256" placeholder="输入你当前的登录密码" required>
+</label>
+{% endmacro %}
+
+<div class="settings{% if is_owner %} owner{% endif %}">
+  {% if is_owner %}
+  <section class="sheet credentials team">
+    <div class="between">
+      <h2>{{icon('users',21)}}管理员列表</h2>
+      <button class="primary" popovertarget="add-admin">{{icon('plus')}}添加管理员</button>
+    </div>
+    <p>每位管理员使用自己的账号，操作日志会记录操作人。</p>
+    {% for manager in admins %}
+    <div class="member">
+      <span class="avatar">{{icon('shield' if manager.is_owner else 'person',20)}}</span>
+      <div>
+        <div class="row"><strong>{{manager.username}}</strong><span class="tag {{'good' if manager.is_owner else 'soft'}}">{{'主管理员' if manager.is_owner else '管理员'}}</span></div>
+        <small>{% if manager.is_owner %}当前账号{% elif manager.created %}创建于 {{manager.created|localtime}}{% endif %}</small>
+      </div>
+      {% if not manager.is_owner %}
+      <button class="link red" popovertarget="delete-admin-{{manager.id}}" aria-label="删除管理员 {{manager.username}}">删除</button>
+      <section popover id="delete-admin-{{manager.id}}" class="panel small-panel" aria-label="删除管理员">
+        <div class="between"><h2>删除管理员</h2>{{close('delete-admin-'~manager.id)}}</div>
+        <p>确定删除账号「{{manager.username}}」？该管理员将无法继续访问后台。已授权的手机号不受影响。</p>
+        <form action="/admin/managers" method="post" class="fields">
+          {{token()}}
+          <input type="hidden" name="admin_id" value="{{manager.id}}">
+          {{verify_self(true)}}
+          <button class="danger" name="action" value="delete">确认删除管理员</button>
+        </form>
+      </section>
+      {% endif %}
+    </div>
+    {% endfor %}
+    <div class="scope"><b>权限说明</b><p>管理员可管理手机号和设备、查看操作日志及修改自己的登录信息。只有主管理员可以添加或删除管理员。</p></div>
+    <section popover id="add-admin" class="panel" aria-label="添加管理员">
+      <div class="between"><h2>添加管理员</h2>{{close('add-admin')}}</div>
+      <form method="post" action="/admin/managers" class="fields">
+        {{token()}}
+        {{account_fields('',true)}}
+        {{verify_self(true)}}
+        <button class="primary" name="action" value="add">创建管理员账号</button>
+      </form>
+    </section>
+  </section>
+  {% endif %}
+  <section class="sheet credentials">
+    <h2>{{icon('shield',21)}}我的登录信息</h2>
+    <p>更新自己的账号或密码后，需要重新登录。</p>
+    <form method="post" action="/admin/credentials" class="fields">
+      {{token()}}
+      {{account_fields(username)}}
+      {{verify_self()}}
+      <button class="primary">保存修改并重新登录</button>
+    </form>
+  </section>
+</div>

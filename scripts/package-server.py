@@ -8,7 +8,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 SERVER = ROOT / "server"
-OUTPUT = ROOT / "交付" / "NurseSeed-server-1.3-ubuntu22.04-x64.tar.gz"
+OUTPUT = ROOT / "交付" / "NurseSeed-server-1.4-ubuntu22.04-x64.tar.gz"
 
 
 def main():
@@ -26,10 +26,13 @@ def main():
         platform_args = [item for name in ("manylinux_2_34_x86_64", "manylinux_2_28_x86_64",
                                             "manylinux_2_17_x86_64", "manylinux2014_x86_64")
                          for item in ("--platform", name)]
+        # pip evaluates dependency markers against the build interpreter even
+        # with --python-version. cryptography needs this extra wheel on 3.10.
+        target_deps = ["typing-extensions>=4.13.2"]
         subprocess.run([sys.executable, "-m", "pip", "download", "--disable-pip-version-check",
                         "--only-binary=:all:", *platform_args, "--implementation", "cp",
                         "--abi", "cp310", "--python-version", "3.10", "-r", str(folder / "requirements.txt"),
-                        "-d", str(wheels)], check=True)
+                        *target_deps, "-d", str(wheels)], check=True)
         paths = sorted(p for p in folder.rglob("*") if p.is_file())
         manifest = "".join(hashlib.sha256(p.read_bytes()).hexdigest()+"  "+p.relative_to(folder).as_posix()+"\n"
                            for p in paths)

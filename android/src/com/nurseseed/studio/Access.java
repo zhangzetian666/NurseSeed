@@ -51,9 +51,9 @@ final class Access {
                 : !origin.matches("https://[a-z0-9.-]+(:[0-9]{1,5})?")) throw new Exception("尚未配置授权服务。");
         JSONObject data = new JSONObject().put("deviceId",id);
         if (login) {
-            String phone = args.optString("phone"), code = args.optString("code");
-            if (!phone.matches("1[3-9][0-9]{9}") || !code.matches("[0-9]{8}")) throw new Exception("请核对手机号和 8 位登录码。");
-            data.put("phone",phone).put("code",code).put("platform","android")
+            String phone = args.optString("phone");
+            if (!phone.matches("1[3-9][0-9]{9}")) throw new Exception("请核对 11 位手机号。");
+            data.put("phone",phone).put("platform","android")
                 .put("deviceName","Android · " + id.substring(0,6));
         }
 
@@ -78,8 +78,10 @@ final class Access {
                 space=""; vault.put("session",""); return deny;
             }
             result = new JSONObject(read(status==200 ? conn.getInputStream() : conn.getErrorStream()));
+        } catch(javax.net.ssl.SSLException e) {
+            throw new Exception("无法验证授权服务证书，请检查系统时间或联系管理员。");
         } catch(IOException | org.json.JSONException e) {
-            throw new Exception("无法连接授权服务器，请检查网络或联系管理员。");
+            throw new Exception(BuildMode.LOCAL_DEMO ? "请启动电脑上的联调后台并检查 USB 端口转发，或安装公网版。" : "无法连接授权服务器，请检查网络或联系管理员。");
         } finally { conn.disconnect(); }
         if(status!=200)throw new Exception(result.optString("error","请稍后重试。"));
         String number = result.optString("phone");

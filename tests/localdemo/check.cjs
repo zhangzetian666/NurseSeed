@@ -11,7 +11,7 @@ const readline = require('node:readline');
 const host = 'http://127.0.0.1:18988';
 const api = 'http://127.0.0.1:18987';
 const phone = '13900000000';
-const executable = path.resolve(__dirname, '../../交付/本机联调 1.3/护研智核管理后台.exe');
+const executable = path.resolve(__dirname, '../../交付/本机联调 1.4/护研智核管理后台.exe');
 const password = () => crypto.randomBytes(24).toString('base64url');
 
 async function withBackend(profile, test) {
@@ -41,37 +41,32 @@ async function verify() {
   });
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'NurseSeed-AdminTest-'));
   try {
-    const context = await browser.newContext({ locale: 'zh-CN', viewport: { width: 1366, height: 850 } });
-    const req = context.request,
-      page = await context.newPage();
-    page.setDefaultTimeout(6500);
-    await page.route('**/*', (r) =>
-      new URL(r.request().url()).origin === host ? r.continue() : r.abort(),
-    );
-    const submit = async (selector) =>
-      Promise.all([page.waitForEvent('load'), page.locator(selector).first().click()]);
-    const adminLogin = async (name, pass) => {
-      await page.goto(host + '/admin');
-      await page.fill('[name=username]', name);
-      await page.fill('[name=password]', pass);
-      await submit('form[action="/admin/login"] button');
+    const adminPage = async () => {
+      const tab = await browser.newPage({ locale: 'zh-CN', viewport: { width: 1366, height: 850 } });
+      tab.setDefaultTimeout(6500);
+      await tab.route('**/*', (r) =>
+        new URL(r.request().url()).origin === host ? r.continue() : r.abort(),
+      );
+      return tab;
+    };
+    const page = await adminPage(),
+      req = page.request;
+    const submit = async (selector, tab = page) =>
+      Promise.all([tab.waitForEvent('load'), tab.locator(selector).first().click()]);
+    const adminLogin = async (name, pass, tab = page) => {
+      await tab.goto(host + '/admin');
+      await tab.fill('[name=username]', name);
+      await tab.fill('[name=password]', pass);
+      await submit('form[action="/admin/login"] button', tab);
     };
     const find = async (query) => {
       await page.fill('input[name=query]', query);
       await submit('.toolbar button[value=search]');
     };
-    const issue = async () => {
-      await find(phone);
-      await submit('article button[value=issue]');
-      const code = await page.locator('#code').textContent();
-      assert(/^\d{8}$/.test(code));
-      return code;
-    };
-    const login = (n, code) =>
+    const login = (n, number = phone) =>
       req.post(api + '/api/login', {
         data: {
-          phone,
-          code,
+          phone: number,
           deviceId: String(n).repeat(32),
           deviceName: '演示设备' + n,
           platform: n === 1 ? 'windows' : 'android',
@@ -85,10 +80,13 @@ async function verify() {
         })
       ).status();
     const first = String(crypto.randomInt(1000, 10000)),
-      second = password();
+      second = password(),
+      colleague = 'assistant.admin',
+      colleaguePassword = password();
     let lastToken;
     await withBackend(profile, async () => {
       assert.equal((await req.get(api + '/admin')).status(), 404);
+      assert.equal((await login(1)).status(), 503);
       assert.equal((await req.post(host + '/api/login')).status(), 403);
       assert.equal((await req.post(host + '/setup', { form: { username: 'other' } })).status(), 403);
       assert.equal(
@@ -113,32 +111,43 @@ async function verify() {
       await submit('#batch button[value=batch]');
       await find('演示科室');
       assert.equal(await page.locator('article.phones').count(), 2);
-      const win = (await (await login(1, await issue())).json()).token;
-      const android = (await (await login(2, await issue())).json()).token;
+      assert.equal((await login(1, '13900000003')).status(), 401);
+      const win = (await (await login(1)).json()).token;
+      const android = (await (await login(2)).json()).token;
       assert(win && android);
-      const unused = await issue();
-      assert.equal((await login(3, unused)).status(), 409);
+      assert.equal((await login(3)).status(), 409);
       await page.goto(host + '/admin?view=devices');
       assert.equal(await page.locator('article.devices').count(), 2);
       const device = page.locator('article.devices').filter({ hasText: '演示设备1' });
       await device.locator('button[popovertarget]').first().click();
       await submit('section:popover-open button[value=unbind]');
       assert.equal(await session(1, win), 401);
-      assert.equal((await login(3, unused)).status(), 200);
+      assert.equal((await login(3)).status(), 200);
       await page.goto(host + '/admin');
       await find(phone);
       await page.click('article.phones button[popovertarget].neutral');
       await submit('section:popover-open button[value=disable]');
       assert.equal(await session(2, android), 401);
+      assert.equal((await login(2)).status(), 401);
       await submit('article button[value=enable]');
       assert.equal(await session(2, android), 401);
-      lastToken = (await (await login(2, await issue())).json()).token;
+      lastToken = (await (await login(2)).json()).token;
       assert.equal(await session(2, lastToken), 200);
       await page.goto(host + '/admin?view=settings');
-      await page.fill('[name=username]', 'owner');
-      await page.fill('[name=current_password]', first);
-      await page.fill('[name=new_password]', second);
-      await page.fill('[name=confirm_password]', second);
+      await page.click('[popovertarget="add-admin"]');
+      await page.fill('#add-admin [name=username]', colleague);
+      await page.fill('#add-admin [name=password]', colleaguePassword);
+      await page.fill('#add-admin [name=confirm_password]', colleaguePassword);
+      await page.fill('#add-admin [name=current_password]', first);
+      await submit('#add-admin button[value=add]');
+      assert.equal(await page.locator('.member').count(), 2);
+      if (process.env.NURSE_UI_DIR)
+        await page.screenshot({ path: path.join(process.env.NURSE_UI_DIR, 'admin-managers.png') });
+      const credentials = page.locator('form[action="/admin/credentials"]');
+      await credentials.locator('[name=username]').fill('owner');
+      await credentials.locator('[name=current_password]').fill(first);
+      await credentials.locator('[name=new_password]').fill(second);
+      await credentials.locator('[name=confirm_password]').fill(second);
       await submit('form[action="/admin/credentials"] button');
       assert(await page.locator('form[action="/admin/login"]').isVisible());
     });
@@ -150,20 +159,44 @@ async function verify() {
       await adminLogin('owner', second);
       await find('演示科室');
       assert.equal(await page.locator('article.phones').count(), 2);
+      // Use an independent browser context so the two administrators do not share cookies.
+      const member = await adminPage();
+      await adminLogin(colleague, colleaguePassword, member);
+      await member.click('[popovertarget=authorize]');
+      await member.fill('#authorize [name=phone]', '13900000003');
+      await submit('#authorize button[value=authorize]', member);
+      assert.equal(await member.locator('article.phones').count(), 1);
+      await member.goto(host + '/admin?view=settings');
+      assert.equal(await member.locator('form[action="/admin/managers"]').count(), 0);
+      assert.equal(await member.locator('form[action="/admin/credentials"] [name=username]').inputValue(), colleague);
+      await page.goto(host + '/admin?view=logs');
+      assert.equal(await page.locator('.actor').first().textContent(), colleague);
+      await page.goto(host + '/admin?view=settings');
+      await page.click('[popovertarget^="delete-admin-"]');
+      await page.fill('section:popover-open [name=current_password]', second);
+      await submit('section:popover-open button[value=delete]');
+      assert.equal(await page.locator('.member').count(), 1);
+      await member.goto(host + '/admin');
+      assert(await member.locator('form[action="/admin/login"]').isVisible());
+      await member.close();
+      await page.goto(host + '/admin');
+      await find('13900000003');
+      assert.equal(await page.locator('article.phones').count(), 1);
       await page.goto(host + '/admin?view=devices');
       assert.equal(await page.locator('article.devices').count(), 2);
       await page.goto(host + '/admin?view=logs');
       const log = await page.locator('main').innerText();
-      assert(log.includes('修改管理员') && !log.includes(phone));
+      assert(log.includes('修改管理员') && log.includes('删除管理员') && !log.includes(phone));
       await submit('.profile form[action="/admin/logout"] button');
       assert(await page.locator('form[action="/admin/login"]').isVisible());
     });
     for (const file of ['settings.dpapi', 'accounts.sqlite3']) {
       const bytes = fs.readFileSync(path.join(profile, file));
-      for (const term of [phone, first, second, lastToken, '演示科室']) assert(!bytes.includes(term));
+      for (const term of [phone, first, second, colleaguePassword, lastToken, '演示科室'])
+        assert(!bytes.includes(term));
     }
     console.log(
-      '本机后台 EXE 通过首次设置、改密、批量授权、设备限制、下线、登录码、重启持久化与日志脱敏测试。',
+      '本机后台 EXE 通过首次设置、多管理员与权限隔离、改密、手机号登录、批量授权、设备限制、下线、重启持久化与日志脱敏测试。',
     );
   } finally {
     await browser.close();

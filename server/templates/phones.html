@@ -19,27 +19,28 @@
 </section>
 {% endfor %}
 
-<div class="record phones column-titles"><span>手机号 / 备注</span><span>授权状态</span><span>有效期</span><span>绑定设备</span><span>登录码</span><span>操作</span></div>
+<div class="record phones column-titles"><span>手机号 / 备注</span><span>授权状态</span><span>有效期</span><span>绑定设备</span><span>最近验证</span><span>操作</span></div>
 {% for a in accounts %}
 {% set edit = 'account-'~a.id %}
 <article class="record phones">
   <div class="identity"><strong>{{a.phone}}</strong><small>{{a.note or '暂无备注'}}</small></div>
   {% if not a.enabled %}<span class="tag soft">已停用</span>
   {% elif a.expired %}<span class="tag bad">已到期</span>
-  {% elif a.locked %}<span class="tag bad">已锁定</span>
   {% else %}<span class="tag good">已启用</span>{% endif %}
   <div class="until {{'amber' if a.expiring else 'red' if a.expired else ''}}">{{a.expires or '长期有效'}}{% if a.expiring %}<small>即将到期</small>{% endif %}</div>
   <button class="plain quantity" popovertarget="{{edit}}-devices" aria-label="查看 {{a.phone}} 绑定设备">{{icon('device',17)}}{{a.devices|length}} / 2</button>
-  <div class="otp">
-    {% if a.code_until > now %}<b>已发码</b><small>至 {{(a.code_until|localtime)[11:]}}</small>{% else %}<span>无有效码</span>{% endif %}
+  <div class="last-seen">
+    {% if a.devices %}
+      {% set latest = (a.devices|max(attribute='seen')).seen|localtime %}
+      <time>{{latest[:10]}}<small>{{latest[11:]}}</small></time>
+    {% else %}<small>暂无记录</small>{% endif %}
   </div>
   <form action="/admin/users" method="post" class="row actions">
     {{token(a.id)}}
-    {% if not a.enabled %}<button class="link" name="action" value="enable">重新启用</button>
-    {% elif a.expired %}<button type="button" class="link" popovertarget="{{edit}}-extend">延长授权</button>
-    {% elif a.locked %}<button class="link" name="action" value="unlock">解除锁定</button>
-    {% else %}<button class="link" name="action" value="issue">{{'重新发码' if a.code_until>now else '生成登录码'}}</button>{% endif %}
-    <button class="link neutral" type="button" popovertarget="{{edit}}">管理 {{icon('right',13)}}</button>
+    {% if not a.enabled %}<button class="link" name="action" value="enable">启用</button>
+    {% elif a.expired %}<button type="button" class="link" popovertarget="{{edit}}-extend">延期</button>
+    {% else %}<button class="link neutral" type="button" popovertarget="{{edit}}-disable">停用</button>{% endif %}
+    <button class="link" type="button" popovertarget="{{edit}}">管理授权 {{icon('right',13)}}</button>
   </form>
 </article>
 
@@ -56,10 +57,8 @@
   </div>
   <form method="post" class="row section" action="/admin/users">
     {{token(a.id)}}
-    {% if a.code_until>now %}<button name="action" value="revoke">作废登录码</button>{% endif %}
-    {% if a.locked %}<button name="action" value="unlock">解除锁定</button>{% endif %}
-    <button name="action" value="logout_all">全部下线并作废登录码</button>
-    {% if a.enabled %}<button name="action" class="red" value="disable">停用并下线</button>
+    {% if a.devices %}<button name="action" value="logout_all">所有设备下线</button>{% endif %}
+    {% if a.enabled %}<button type="button" class="red" popovertarget="{{edit}}-disable">停用并下线</button>
     {% else %}<button name="action" value="enable">重新启用</button>{% endif %}
   </form>
   <details class="section">
@@ -73,6 +72,16 @@
   </details>
 </section>
 
+{% if a.enabled %}
+<section popover id="{{edit}}-disable" class="panel small-panel" aria-label="确认停用手机号">
+  <div class="between"><h2>停用手机号</h2>{{close(edit~'-disable')}}</div>
+  <p>停用后，{{a.phone}} 的所有设备将下线，重新启用前无法再次登录。</p>
+  <form method="post" action="/admin/users">
+    {{token(a.id)}}
+    <button name="action" class="danger" value="disable">确认停用并下线</button>
+  </form>
+</section>
+{% endif %}
 {% if a.expires %}
 <section popover id="{{edit}}-extend" class="panel small-panel" aria-label="延长授权">
   <div class="between"><h2>延长授权</h2>{{close(edit~'-extend')}}</div>
@@ -96,6 +105,6 @@
     {{device_actions(d,a.id,'phone')}}
   </div>
   {% else %}<p>该手机号还未绑定设备。</p>{% endfor %}
-  <p>每个手机号最多绑定 2 台设备。强制下线保留绑定，解绑可释放设备名额。</p>
+  <p>强制下线保留绑定，解绑释放名额。如需阻止再次登录，请停用该手机号。</p>
 </section>
 {% else %}<div class="empty">{{icon('users',32)}}{{'没有匹配的手机号，请调整筛选条件' if query or filter!='all' else '暂无授权记录，可添加手机号或批量授权'}}</div>{% endfor %}

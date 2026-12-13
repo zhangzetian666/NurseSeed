@@ -62,10 +62,6 @@ summary { cursor:pointer }
 }
 .error { color:var(--danger); background:#fff3f2; border-color:#ffdfd9 }
 .warning { color:#865010; background:#fff8e8; border-color:#f5e2ae }
-.issued { justify-content:space-between; flex-wrap:wrap; gap:14px }
-.issued strong { font-size:15px }
-.issued p { color:#306c63; font-size:13px; margin-top:3px }
-#code { font:bold 28px/1.5 ui-monospace,Consolas,monospace; letter-spacing:.14em; user-select:all }
 .brand { display:inline-flex; align-items:center; gap:11px; letter-spacing:.065em; color:white; font-weight:670; line-height:1.2; font-size:20px }
 .brand small { color:#acd4d7; font-size:10px; letter-spacing:.215em; margin-top:3px; line-height:1.2 }
 .entry { min-height:100vh; min-height:100dvh; padding:28px; display:grid; place-items:center; background:linear-gradient(135deg,#e4f3f0,#f2f6fa 48%,#ecf2f9) }
@@ -121,8 +117,18 @@ summary { cursor:pointer }
 .amber .metric-icon { color:#b86707; background:#fff1db }
 .violet .metric-icon { color:#7160be; background:#f0edff }
 .records { overflow:hidden }
-.credentials { padding:28px; max-width:620px }
+.settings { display:grid; align-items:start; max-width:620px; gap:22px }
+.settings.owner { grid-template-columns:1.2fr 1fr; max-width:1180px }
+.credentials { padding:clamp(18px,2vw,28px); min-width:0 }
 .credentials h2 svg { color:var(--teal) }
+.member { display:grid; grid-template-columns:36px minmax(0,1fr) auto; align-items:center; gap:13px; padding:19px 0; border-top:1px solid var(--line); overflow-wrap:anywhere }
+.member strong { font-size:15px }
+.member small { margin-top:4px }
+.member .tag { padding:2px 8px }
+.member .tag::before { display:none }
+.team .scope { margin-top:10px; background:#f2f7fa; padding:16px; border-radius:10px }
+.team .scope p { margin:4px 0 0; font-size:13px }
+.team>.between>.primary { font-size:13px; padding-inline:12px }
 .toolbar { display:flex; align-items:center; gap:12px; padding:20px 23px }
 .search { position:relative; width:min(350px,42%); min-width:0 }
 .search svg { position:absolute; color:#758b9b; left:12px; top:50%; transform:translateY(-50%) }
@@ -139,7 +145,8 @@ summary { cursor:pointer }
 .record:not(.column-titles):hover { background:#f9fbfc }
 .phones { grid-template-columns:minmax(115px,1.35fr) 1fr minmax(91px,1fr) 1fr 1fr minmax(150px,1.15fr) }
 .devices { grid-template-columns:1.3fr 1fr .9fr minmax(168px,1.25fr) 123px }
-.logs { grid-template-columns:minmax(155px,1.25fr) 1fr 1.2fr 1fr .65fr }
+.logs { grid-template-columns:minmax(155px,1.4fr) 1fr 1.2fr minmax(95px,1fr) .8fr .6fr }
+.actor { color:#2d6371 }
 .column-titles { color:#577085; background:#f7f9fb; font-size:13px; min-height:45px; padding-block:11px; font-weight:550 }
 .column-titles:not(.logs) span:last-child { text-align:right; padding-right:5px }
 .tag { display:inline-flex; width:fit-content; align-items:center; border-radius:6px; font-size:12px; font-weight:550; padding:4px 9px; gap:6px; white-space:nowrap }
@@ -150,8 +157,7 @@ summary { cursor:pointer }
 .until.amber,.until.amber small { color:#a15805 }
 .quantity { width:fit-content; gap:7px; color:#3f5e74; font-weight:500 }
 .quantity:hover,.link:hover { background:transparent; text-decoration:underline }
-.otp { color:#738599; font-size:13px }
-.otp b { color:var(--teal) }
+.last-seen { color:#496175; font-size:13px }
 .actions { justify-content:flex-end; gap:16px }
 .actions .link svg { margin-left:-3px }
 .identity small,.devices small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:100% }
@@ -206,7 +212,8 @@ footer button { padding:6px; min-height:32px; min-width:32px }
   .metric-icon svg { width:20px }
   .metric b { font-size:23px }
   .record.phones { grid-template-columns:1.1fr .8fr 1fr .73fr 145px }
-  .otp,.phones.column-titles span:nth-child(5) { display:none }
+  .last-seen,.phones.column-titles span:nth-child(5) { display:none }
+  .settings.owner { grid-template-columns:1fr }
   .devices { grid-template-columns:1fr 1fr .75fr 1.4fr 98px }
   .record { font-size:13px }
   .authbox { grid-template-columns:38% 62% }
@@ -246,7 +253,7 @@ footer button { padding:6px; min-height:32px; min-width:32px }
   .toolbar button { min-height:42px }
   .record { padding:15px; gap:8px 6px }
   .column-titles { display:none }
-  .record.phones { grid-template-columns:1fr auto auto; grid-template-areas:"phone phone status" "date date qty" "code actions actions" }
+  .record.phones { grid-template-columns:1fr auto auto; grid-template-areas:"phone phone status" "date date qty" "seen actions actions" }
   .identity { grid-area:phone }
   .identity strong { font-size:16px }
   .phones .tag { grid-area:status; justify-self:end; align-self:start }
@@ -254,8 +261,10 @@ footer button { padding:6px; min-height:32px; min-width:32px }
   .until::before { content:"有效期　" }
   .until small { display:inline; margin-left:7px }
   .quantity { grid-area:qty; justify-self:end }
-  .otp { grid-area:code; display:block; font-size:12px }
-  .otp small { display:inline; margin-left:4px }
+  .last-seen { grid-area:seen; display:block; font-size:12px; color:var(--muted) }
+  .last-seen::before { content:"最近验证"; display:block }
+  .last-seen small { display:inline; margin-left:4px }
+  .last-seen>small { margin:0 }
   .phones .actions { grid-area:actions }
   .actions { gap:18px }
   .actions .link { font-size:14px; min-height:38px }
@@ -268,13 +277,14 @@ footer button { padding:6px; min-height:32px; min-width:32px }
   .logs { grid-template-columns:1fr auto }
   .logs>strong { grid-area:1/1 }
   .logs>.tag { grid-area:1/2; justify-self:end }
+  .logs>.actor { grid-area:2/1 }
+  .logs>.actor::before { content:"操作人　"; color:var(--muted) }
   .logs>time { grid-area:3/1; color:var(--muted) }
   .logs>span:nth-child(4) { grid-area:2/2; text-align:right }
+  .logs>span:nth-child(5) { grid-area:3/2; text-align:right; color:var(--muted) }
   .logs:first-child { border:0 }
   .panel { padding:19px; max-height:89dvh }
   .notice { font-size:13px }
-  .issued { display:grid; text-align:center; justify-content:center }
-  .issued .button { min-height:41px }
   .hint { font-size:12px }
   footer { padding:12px 15px }
 }
@@ -282,5 +292,5 @@ footer button { padding:6px; min-height:32px; min-width:32px }
   .heading h1 { font-size:18px }
   .heading button { padding-inline:8px }
   .heading button svg { display:none }
-  .otp small { display:block; margin:0 }
+  .last-seen small { display:block; margin:0 }
 }

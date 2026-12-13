@@ -12,7 +12,7 @@ from cryptography.fernet import Fernet
 from werkzeug.security import generate_password_hash
 
 from app import create_app
-from storage import TOKEN_TTL, CODE_TTL, ADMIN_TTL, Refused
+from storage import TOKEN_TTL, ADMIN_TTL, Refused
 
 ORIGIN = "https://example.test"
 PHONE = "13900000000"
@@ -34,10 +34,10 @@ class AuthTests(unittest.TestCase):
         self.store.authorize(PHONE)
         self.uid = self.store.overview()["accounts"][0]["id"]
 
-    def login(self, code, number=1, platform="windows", client=None):
+    def login(self, number=1, platform="windows", client=None, phone=PHONE, **extra):
         return (client or self.client).post("/api/login", base_url=ORIGIN, json={
-            "phone": PHONE, "code": code, "deviceId": f"{number:032x}",
-            "deviceName": f"演示设备{number}", "platform": platform,
+            "phone": phone, "deviceId": f"{number:032x}",
+            "deviceName": f"演示设备{number}", "platform": platform, **extra,
         })
 
     def status(self, token, number=1, logout=False):
@@ -45,23 +45,20 @@ class AuthTests(unittest.TestCase):
                                 headers={"Authorization": f"Bearer {token}"},
                                 json={"deviceId": f"{number:032x}"})
 
-    def code(self):
-        return self.store.manage(self.uid, "issue")
-
     def admin(self, path="/admin", **params):
         if params:
             return self.client.post(path, base_url=ORIGIN, data=params)
         return self.client.get(path, base_url=ORIGIN)
 
-    def csrf(self, client=None):
-        html = (client or self.client).get("/admin", base_url=ORIGIN)
+    def csrf(self, client=None, origin=ORIGIN):
+        html = (client or self.client).get("/admin", base_url=origin)
         self.assertEqual(html.status_code, 200)
         return re.search(r'<input\b(?=[^>]*\bname="csrf")[^>]*\bvalue="([^"]+)"', html.text)[1]
 
-    def signin(self, client=None, username=USERNAME, password=PASSWORD, expected=303):
+    def signin(self, client=None, username=USERNAME, password=PASSWORD, expected=303, origin=ORIGIN):
         client = client or self.client
-        response = client.post("/admin/login", base_url=ORIGIN, headers={"Origin": ORIGIN},
-                               data={"csrf": self.csrf(client), "username": username, "password": password})
+        response = client.post("/admin/login", base_url=origin, headers={"Origin": origin},
+                               data={"csrf": self.csrf(client, origin), "username": username, "password": password})
         self.assertEqual(response.status_code, expected)
         return response
 
@@ -70,92 +67,103 @@ class AuthTests(unittest.TestCase):
         self.assertEqual(response.status_code, expected, action)
         return response.text
 
+    def add_manager(self, name):
+        password = Fernet.generate_key().decode()
+        response = self.admin("/admin/managers", action="add", username=name, password=password,
+                              confirm_password=password, current_password=PASSWORD, csrf=self.csrf())
+        self.assertEqual(response.status_code, 200)
+        admins = self.store.overview(view="settings")["admins"]
+        record = next(row for row in admins if row["username"] == name)
+        self.assertFalse(record["is_owner"])
+        self.assertFalse(password in response.text or password.encode() in self.db.read_bytes())
+        return record["id"], password
+
     def test_lifecycle(self):
-        first = self.code()
-        token = self.login(first).json["token"]
+        response = self.login()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(set(response.json), {"phone", "token", "expiresAt"})
+        token = response.json["token"]
         self.assertEqual(self.status(token).json["phone"], PHONE)
         self.assertEqual(self.status(token, 2).status_code, 401)
-        self.assertEqual(self.login(first).status_code, 401)
-        token2 = self.login(self.code()).json["token"]
+        token2 = self.login().json["token"]
         self.assertEqual(self.status(token).status_code, 401)
         self.assertEqual(self.status(token2, logout=True).json, {"ok": True})
         self.assertEqual(self.status(token2).status_code, 401)
         self.assertEqual(len(self.store.overview()["accounts"][0]["devices"]), 1)
         contents = self.db.read_bytes()
-        for private in (PHONE, "演示设备", token, first):
+        for private in (PHONE, "演示设备", token, token2):
             self.assertFalse(private.encode() in contents, "Plaintext credential or device data in database")
 
     def test_two_slots_and_unbind(self):
-        win = self.login(self.code()).json["token"]
-        android = self.login(self.code(), 2, "android").json["token"]
-        unused = self.code()
-        self.assertEqual(self.login(unused, 3).status_code, 409)
-        self.assertEqual(self.login(unused, 1, "android").status_code, 409)
+        win = self.login().json["token"]
+        android = self.login(2, "android").json["token"]
+        self.assertEqual(self.login(3).status_code, 409)
+        self.assertEqual(self.login(1, "android").status_code, 409)
+        self.assertEqual(self.status(win).status_code, 200)
         self.store.manage(self.uid, "logout", 1)
         self.assertEqual(self.status(win).status_code, 401)
-        self.assertEqual(self.login(unused, 3).status_code, 409)
+        self.assertEqual(self.login(3).status_code, 409)
         self.store.manage(self.uid, "unbind", 2)
         self.assertEqual(self.status(android, 2).status_code, 401)
-        self.assertEqual(self.login(unused, 3).status_code, 200)
-        self.assertEqual(self.login(self.code()).status_code, 200)
+        replacement = self.login(3).json["token"]
+        renewed = self.login().json["token"]
         self.store.manage(self.uid, "logout_all")
+        self.assertEqual(self.status(replacement, 3).status_code, 401)
+        self.assertEqual(self.status(renewed).status_code, 401)
         self.assertEqual(self.store.overview()["totals"]["sessions"], 0)
 
-    def test_concurrent_final_slot_and_replay(self):
-        self.login(self.code())
-        code = self.code()
+    def test_concurrent_final_slot(self):
+        self.assertEqual(self.login().status_code, 200)
         gate = Barrier(8)
 
         def enter(idx):
             client = self.app.test_client()
             gate.wait(timeout=5)
-            return self.login(code, idx, "android", client=client).status_code
+            return self.login(idx, "android", client=client).status_code
 
         with ThreadPoolExecutor(max_workers=8) as pool:
             results = list(pool.map(enter, range(2, 10)))
-        self.assertCountEqual(results, [200] + [401] * 7)
+        self.assertCountEqual(results, [200] + [409] * 7)
         self.assertEqual(len(self.store.overview()["accounts"][0]["devices"]), 2)
-        self.assertEqual(self.login(self.code(), 10).status_code, 409)
-        self.assertEqual(self.login(self.code(), 11).status_code, 409)
+        self.assertEqual(self.login(10).status_code, 409)
+        self.assertEqual(self.login(11).status_code, 409)
 
     def test_expiry_and_revocation(self):
-        code = self.code()
-        second = self.code()
-        self.assertEqual(self.login(code).status_code, 401)
-        self.store.manage(self.uid, "revoke")
-        self.assertEqual(self.login(second).status_code, 401)
         with patch("storage.time.time", return_value=2_000_000_000) as clock:
-            code = self.code()
-            clock.return_value += CODE_TTL
-            self.assertEqual(self.login(code).status_code, 401)
-            token = self.login(self.code()).json["token"]
+            token = self.login().json["token"]
             clock.return_value += TOKEN_TTL
             self.assertEqual(self.status(token).status_code, 401)
-        token = self.login(self.code()).json["token"]
-        code = self.code()
+        token = self.login().json["token"]
         self.store.manage(self.uid, "disable")
         self.assertEqual(self.status(token).status_code, 401)
+        self.assertEqual(self.login().status_code, 401)
         self.store.manage(self.uid, "enable")
         self.assertEqual(self.status(token).status_code, 401)
-        self.assertEqual(self.login(code).status_code, 401)
+        renewed = self.login().json["token"]
         self.store.manage(self.uid, "delete", confirm=PHONE[-4:])
+        self.assertEqual(self.status(renewed).status_code, 401)
+        self.assertEqual(self.login().status_code, 401)
         self.assertEqual(self.store.overview()["accounts"], [])
 
-    def test_bad_code_lock_and_restart(self):
-        real = self.code()
-        wrong = "00000000" if real != "00000000" else "99999999"
-        for _ in range(4):
-            self.assertEqual(self.login(wrong).status_code, 401)
-        self.assertEqual(self.login(wrong).status_code, 429)
+    def test_phone_authorization_and_restart(self):
+        unknown = "13800000004"
+        denied = self.login(phone=unknown)
+        self.assertEqual(denied.status_code, 401)
+        self.assertEqual(set(denied.json), {"error"})
+        self.assertNotIn(unknown, denied.json["error"])
+        self.signin()
+        self.users("authorize", phone=unknown)
         fresh = create_app(dict(CONFIG), self.db).test_client()
-        self.assertEqual(self.login(real, client=fresh).status_code, 429)
-        self.assertEqual(self.store.overview(filter="locked")["matched"], 1)
-        self.store.manage(self.uid, "unlock")
-        self.assertEqual(self.store.overview(filter="locked")["matched"], 0)
-        self.assertEqual(self.login(real).status_code, 401)
-        with patch("storage.secrets.randbelow", return_value=47):
-            self.assertEqual(self.code(), "00000047")
-        self.assertEqual(self.login("00000047").status_code, 200)
+        self.assertEqual(self.login(phone=unknown, client=fresh).status_code, 200)
+        self.store.manage(self.uid, "disable")
+        disabled = self.login()
+        self.store.manage(self.uid, "enable")
+        self.store.manage(self.uid, "update", expires="2001-01-01")
+        expired = self.login()
+        for response in (disabled, expired):
+            self.assertEqual(response.status_code, 401)
+            self.assertEqual(response.json, denied.json)
+        self.assertEqual(self.store.overview(PHONE)["accounts"][0]["devices"], [])
 
     def test_admin_and_csrf(self):
         self.assertEqual(self.admin().headers["Referrer-Policy"], "same-origin")
@@ -172,12 +180,12 @@ class AuthTests(unittest.TestCase):
         old = csrf
         csrf = self.csrf()
         self.assertNotEqual(old, csrf)
-        self.assertEqual(self.admin("/admin/users", action="issue", uid=self.uid, csrf=old).status_code, 403)
-        data = self.admin("/admin/users", action="issue", uid=self.uid, csrf=csrf)
+        self.assertEqual(self.admin("/admin/users", action="disable", uid=self.uid, csrf=old).status_code, 403)
+        data = self.admin("/admin/users", action="search", phone=PHONE, csrf=csrf)
         self.assertEqual(data.headers["Cache-Control"], "no-store")
-        otp = re.search(r'<output\b[^>]*\bid="code"[^>]*>\s*([0-9]{8})\s*</output>', data.text)[1]
-        self.assertFalse(otp in self.admin().text)
-        self.assertEqual(self.login(otp).status_code, 200)
+        for obsolete in ('value="issue"', 'value="unlock"', 'value="revoke"', 'value="locked"'):
+            self.assertNotIn(obsolete, data.text)
+        self.assertEqual(self.login().status_code, 200)
         self.assertIn("演示设备1", self.admin("/admin?view=devices").text)
         self.assertEqual(self.admin("/admin/users", action="disable", uid=self.uid, csrf=csrf).status_code, 200)
         self.assertEqual(self.admin("/admin/users", action="search", phone=PHONE, csrf=csrf).status_code, 200)
@@ -189,13 +197,13 @@ class AuthTests(unittest.TestCase):
         self.assertNotIn(PHONE.encode(), self.admin().data)
 
     def test_admin_boundary(self):
-        token = self.login(self.code()).json["token"]
+        token = self.login().json["token"]
         csrf = self.csrf()
         for view in ("accounts", "devices", "logs", "settings"):
             response = self.admin("/admin?view=" + view)
             self.assertIn('name="password"', response.text)
             self.assertNotIn(PHONE, response.text)
-        for action in ("authorize", "batch", "update", "extend", "issue", "delete", "unbind"):
+        for action in ("authorize", "batch", "update", "extend", "disable", "delete", "unbind"):
             response = self.client.post("/admin/users", base_url=ORIGIN,
                                         headers={"Authorization": "Bearer " + token},
                                         data={"csrf": csrf, "action": action, "uid": self.uid})
@@ -214,7 +222,9 @@ class AuthTests(unittest.TestCase):
         self.users("search", 400, filter="unknown")
         self.users("search", 400, view="unknown")
         self.users("update", 400, uid=2**63)
-        self.users("issue", 400, uid=-1)
+        self.users("disable", 400, uid=-1)
+        for action in ("issue", "unlock", "revoke"):
+            self.users(action, 400, uid=self.uid)
         self.users("batch", 413, phones=" " * 17000)
         self.users("authorize", 409, phone=PHONE)
         self.users("extend", 409, uid=self.uid, days=10)
@@ -242,7 +252,7 @@ class AuthTests(unittest.TestCase):
         self.assertEqual(change(), 303)
         self.assertIn('name="password"', self.admin().text)
         self.assertEqual(other.post("/admin/users", base_url=ORIGIN, data={
-            "csrf": old_csrf, "action": "issue", "uid": self.uid}).status_code, 401)
+            "csrf": old_csrf, "action": "disable", "uid": self.uid}).status_code, 401)
         fresh = create_app(dict(CONFIG), self.db).test_client()
         self.signin(fresh, expected=401)
         self.signin(fresh, "manager_2", new)
@@ -258,6 +268,79 @@ class AuthTests(unittest.TestCase):
             self.assertEqual(self.admin("/admin/credentials", **fields).status_code, 401)
         fields["current_password"] = PASSWORD
         self.assertEqual(self.admin("/admin/credentials", **fields).status_code, 429)
+
+    def test_manager_permission_and_removal(self):
+        self.signin()
+        name = "Ward.South"
+        admin_id, password = self.add_manager(name)
+        self.assertIn(name, self.admin("/admin?view=settings").text)
+        manager = self.app.test_client()
+        self.signin(manager, name.lower(), password, expected=401)
+        self.signin(manager, name, password)
+        settings = manager.get("/admin?view=settings", base_url=ORIGIN)
+        self.assertIn(name, settings.text)
+        self.assertNotIn('/admin/managers', settings.text)
+        csrf = self.csrf(manager)
+        for action in ("add", "delete"):
+            result = manager.post("/admin/managers", base_url=ORIGIN, data={
+                "action": action, "csrf": csrf, "admin_id": 1, "current_password": password,
+                "username": "new_admin", "password": password, "confirm_password": password,
+            })
+            self.assertEqual(result.status_code, 403)
+        form = {"action": "authorize", "csrf": csrf, "phone": "13800000009"}
+        self.assertEqual(manager.post("/admin/users", base_url=ORIGIN, data=form).status_code, 200)
+        self.assertEqual(self.login(phone=form["phone"]).status_code, 200)
+        self.assertIn(form["phone"], manager.get("/admin?view=devices", base_url=ORIGIN).text)
+        events = self.store.overview(view="logs")["logs"]
+        self.assertTrue(any(row["actor"] == name and row["phone"] == "138****0009" for row in events))
+        self.assertFalse(password in str(events))
+
+        self.assertEqual(self.admin("/admin/managers", action="delete", admin_id=admin_id,
+                                    csrf=self.csrf(), current_password=PASSWORD).status_code, 200)
+        self.assertEqual(manager.post("/admin/users", base_url=ORIGIN, data=form).status_code, 401)
+        self.signin(manager, name, password, expected=401)
+        self.assertIn(USERNAME, self.admin("/admin?view=settings").text)
+        self.assertEqual(self.login(phone=form["phone"]).status_code, 200)
+
+    def test_manager_input_constraints(self):
+        self.signin()
+        csrf = self.csrf()
+        password = Fernet.generate_key().decode()
+        fields = dict(action="add", current_password=PASSWORD, username="Ward.South",
+                      password=password, confirm_password=password)
+
+        def add(**overrides):
+            return self.admin("/admin/managers", **(fields | overrides)).status_code
+
+        self.assertEqual(add(), 403)
+        self.assertEqual(add(csrf=csrf, current_password=password), 401)
+        self.assertEqual(add(csrf=csrf, username="ab"), 400)
+        self.assertEqual(add(csrf=csrf, confirm_password="different"), 400)
+        self.assertEqual(add(csrf=csrf, username=USERNAME.upper()), 409)
+        self.assertEqual(self.admin("/admin/managers", action="delete", admin_id=1,
+                                    csrf=csrf, current_password=PASSWORD).status_code, 400)
+        self.assertEqual(len(self.store.overview(view="settings")["admins"]), 1)
+
+    def test_manager_password_rotation_is_isolated(self):
+        self.signin()
+        name = "Ward.South"
+        _, password = self.add_manager(name)
+        manager, other = self.app.test_client(), self.app.test_client()
+        self.signin(manager, name, password)
+        self.signin(other, name, password)
+        new = Fernet.generate_key().decode()
+        fields = dict(csrf=self.csrf(manager), current_password=password,
+                      username=USERNAME, new_password=new, confirm_password=new)
+        self.assertEqual(manager.post("/admin/credentials", base_url=ORIGIN, data=fields).status_code, 409)
+        fields["username"] = "Ward.North"
+        self.assertEqual(manager.post("/admin/credentials", base_url=ORIGIN, data=fields).status_code, 303)
+        for old in (manager, other):
+            self.assertIn('name="password"', old.get("/admin", base_url=ORIGIN).text)
+        self.assertIn(PHONE, self.admin().text)
+        fresh = create_app(dict(CONFIG), self.db).test_client()
+        self.signin(fresh, name, password, expected=401)
+        self.signin(fresh, "Ward.North", new)
+        self.assertNotIn('/admin/managers', fresh.get("/admin?view=settings", base_url=ORIGIN).text)
 
     def test_legacy_config_and_admin_reset(self):
         legacy = dict(CONFIG)
@@ -279,18 +362,59 @@ class AuthTests(unittest.TestCase):
         self.signin(fresh, "admin", new)
         self.assertIn(PHONE, fresh.get("/admin", base_url=ORIGIN).text)
 
+    def test_short_demo_password_only_on_explicit_loopback(self):
+        password = Fernet.generate_key().decode()[:4]
+        short_hash = generate_password_hash(password, method="pbkdf2:sha256:500")
+        loopback = "https://127.0.0.1:18997"
+        # No socket is opened. Each WSGI test client gets an independent config and database.
+        for i, (origin, demo, expected) in enumerate([
+            (ORIGIN, False, 401), (ORIGIN, True, 401), (loopback, False, 401), (loopback, True, 303)
+        ]):
+            config = dict(CONFIG, origin=origin, admin_hash=short_hash)
+            app = create_app(config, Path(self.tmp.name) / f"demo{i}.db", local_demo=demo)
+            self.signin(app.test_client(), password=password, expected=expected, origin=origin)
+
+    def test_migrate_single_admin_preserves_account_and_session(self):
+        _, password_hash, revision = self.store.credentials()
+        self.store.update_admin(self.store.start_admin(), revision, "Existing.Owner", password_hash)
+        sid = self.store.start_admin()
+        with self.store.connection(True) as db:
+            db.execute("""CREATE TABLE administrator AS
+                          SELECT id,seed,revision,username_enc,password_enc FROM operators WHERE id=1""")
+            db.execute("DROP TABLE operators")
+            db.execute("ALTER TABLE admins DROP COLUMN admin_id")
+            db.execute("ALTER TABLE audit DROP COLUMN actor_enc")
+        app = create_app(dict(CONFIG), self.db)
+        store = app.extensions["auth_store"]
+        self.assertTrue(store.is_admin(sid))
+        owner = store.overview(view="settings", sid=sid)
+        self.assertTrue(owner["is_owner"])
+        self.assertEqual(owner["username"], "Existing.Owner")
+        self.assertEqual(len(owner["admins"]), 1)
+        self.assertEqual(store.overview(view="logs", sid=sid)["logs"][0]["actor"], "—")
+        self.signin(app.test_client(), "Existing.Owner")
+
     def test_migrate_existing_accounts(self):
-        token = self.login(self.code()).json["token"]
-        # Reproduce the account columns before notes and expiration were introduced.
+        token = self.login().json["token"]
+        # Restore the previous schema, including a nonzero legacy lockout on this account.
         with self.store.connection(True) as db:
             db.execute("ALTER TABLE accounts DROP COLUMN note_enc")
             db.execute("ALTER TABLE accounts DROP COLUMN expires_at")
+            db.execute("ALTER TABLE accounts ADD COLUMN otp BLOB")
+            db.execute("ALTER TABLE accounts ADD COLUMN otp_until INTEGER NOT NULL DEFAULT 0")
+            db.execute("ALTER TABLE accounts ADD COLUMN failures INTEGER NOT NULL DEFAULT 0")
+            db.execute("ALTER TABLE accounts ADD COLUMN locked_until INTEGER NOT NULL DEFAULT 0")
+            db.execute("UPDATE accounts SET failures=5, locked_until=4000000000")
         app = create_app(dict(CONFIG), self.db)
+        with self.store.connection() as db:
+            columns = {row["name"] for row in db.execute("PRAGMA table_info(accounts)")}
+            self.assertFalse(columns & {"otp", "otp_until", "failures", "locked_until"})
         migrated = app.extensions["auth_store"].overview()["accounts"][0]
         self.assertEqual((migrated["phone"], migrated["expires"], migrated["note"]), (PHONE, "", ""))
         self.assertEqual(len(migrated["devices"]), 1)
         self.client = app.test_client()
         self.assertEqual(self.status(token).status_code, 200)
+        self.assertEqual(self.login().status_code, 200)
 
     def test_batch_update_and_search(self):
         self.signin()
@@ -301,6 +425,8 @@ class AuthTests(unittest.TestCase):
         note = "护理一组<script>demo</script>"
         self.users("batch", phones="\r\n".join([PHONE, first, first, second]), note=note, expires="2099-12-31")
         self.assertEqual(self.store.overview()["totals"]["total"], 3)
+        self.assertEqual(self.login(phone=first).status_code, 200)
+        self.assertEqual(self.login(phone=second).status_code, 200)
         self.assertEqual(self.store.overview(PHONE)["accounts"][0]["note"], "")
         result = self.store.overview("护理一组")
         self.assertEqual({u["phone"] for u in result["accounts"]}, {first, second})
@@ -322,22 +448,22 @@ class AuthTests(unittest.TestCase):
         self.assertNotIn(note.encode(), self.db.read_bytes())
 
     def test_retroactive_expiration(self):
-        token = self.login(self.code()).json["token"]
-        pending = self.code()
+        token = self.login().json["token"]
         self.store.manage(self.uid, "update", expires="2001-02-03")
         self.assertEqual(self.store.overview()["totals"]["sessions"], 0)
+        self.assertEqual(self.login().status_code, 401)
         self.store.manage(self.uid, "update", expires="")
         self.assertEqual(self.status(token).status_code, 401)
-        self.assertEqual(self.login(pending).status_code, 401)
-        self.assertEqual(self.login(self.code()).status_code, 200)
+        self.assertEqual(self.login().status_code, 200)
 
     def test_beijing_expiration_and_renewal(self):
         end = datetime(2032, 1, 31, 23, 59, 59, tzinfo=timezone(timedelta(hours=8)))
         with patch("storage.time.time", return_value=int(end.timestamp())) as clock:
             self.store.manage(self.uid, "update", note="", expires="2032-01-31")
             self.assertEqual(self.store.overview(filter="expiring")["matched"], 1)
-            token = self.login(self.code()).json["token"]
-            pending = self.code()
+            login = self.login().json
+            token = login["token"]
+            self.assertEqual(login["expiresAt"], int(end.timestamp()) + 1)
             self.assertEqual(self.status(token).status_code, 200)
             clock.return_value += 1
             self.assertEqual(self.status(token).status_code, 401)
@@ -346,19 +472,17 @@ class AuthTests(unittest.TestCase):
             self.assertTrue(expired["accounts"][0]["expired"])
             self.assertEqual(expired["totals"]["sessions"], 0)
             self.assertEqual(expired["totals"]["enabled"], 0)
-            with self.assertRaises(Refused):
-                self.code()
+            self.assertEqual(self.login().status_code, 401)
             self.store.manage(self.uid, "extend", days=1)
             renewed = self.store.overview(filter="enabled")["accounts"][0]
             self.assertEqual(renewed["expires"], "2032-02-02")
-            self.assertEqual(self.login(pending, 2).status_code, 401)
             self.assertEqual(self.status(token).status_code, 401)
-            self.assertEqual(self.login(self.code()).status_code, 200)
+            self.assertEqual(self.login().status_code, 200)
 
     def test_dashboard_devices_and_filters(self):
         self.signin()
-        self.login(self.code())
-        android = self.login(self.code(), 2, "android").json["token"]
+        self.login()
+        android = self.login(2, "android").json["token"]
         self.users("authorize", phone="13800000003", note="停用组", expires="")
         other = self.store.overview("停用组")["accounts"][0]["id"]
         self.users("disable", uid=other)
@@ -395,10 +519,9 @@ class AuthTests(unittest.TestCase):
 
     def test_audit_and_secret_redaction(self):
         self.signin()
-        code = self.code()
-        token = self.login(code).json["token"]
-        self.assertEqual(self.login(code).status_code, 401)
+        token = self.login().json["token"]
         self.users("disable", uid=self.uid)
+        self.assertEqual(self.login().status_code, 401)
         logs = self.store.overview(view="logs")["logs"]
         self.assertTrue(any(row["success"] for row in logs))
         self.assertTrue(any(not row["success"] for row in logs))
@@ -406,7 +529,7 @@ class AuthTests(unittest.TestCase):
         html = self.admin("/admin?view=logs")
         self.assertEqual(html.status_code, 200)
         self.assertEqual(html.headers["Cache-Control"], "no-store")
-        for private in (PHONE, code, token, PASSWORD, CONFIG["key"], CONFIG["admin_hash"]):
+        for private in (PHONE, token, PASSWORD, CONFIG["key"], CONFIG["admin_hash"]):
             self.assertFalse(private in str(logs) or private in html.text)
 
     def test_limits(self):
@@ -415,8 +538,12 @@ class AuthTests(unittest.TestCase):
             self.assertEqual(self.admin("/admin/login", csrf=csrf, username=USERNAME, password="wrong").status_code, 401)
         self.assertEqual(self.admin("/admin/login", csrf=csrf, username=USERNAME, password=PASSWORD).status_code, 429)
         for _ in range(12):
-            self.assertEqual(self.login("00123456").status_code, 401)
-        self.assertEqual(self.login("00123456").status_code, 429)
+            self.assertEqual(self.login().status_code, 200)
+        fresh = create_app(dict(CONFIG), self.db).test_client()
+        self.assertEqual(self.login(client=fresh).status_code, 429)
+        for n in range(17):
+            self.assertEqual(self.login(phone=f"138{n:08d}").status_code, 401)
+        self.assertEqual(self.login(phone="13700000000").status_code, 429)
         with patch("storage.time.time", return_value=2_000_000_000) as clock:
             sid = self.store.start_admin()
             clock.return_value += ADMIN_TTL
@@ -430,8 +557,13 @@ class AuthTests(unittest.TestCase):
             response = self.client.post("/api/login", base_url=ORIGIN, json=value)
             self.assertEqual(response.status_code, 400)
             self.assertEqual(set(response.json), {"error"})
-        self.assertEqual(self.login("１２３４５６７８").status_code, 400)
-        self.assertEqual(self.login("00000000", platform="other").status_code, 400)
+        self.assertEqual(self.login(phone="１３９００００００００").status_code, 400)
+        self.assertEqual(self.login(platform="other").status_code, 400)
+        self.assertEqual(self.login(deviceId="short").status_code, 400)
+        self.assertEqual(self.login(deviceName="").status_code, 400)
+        # An older client may still send the retired field. Only the phone grant matters.
+        self.assertEqual(self.login(code="ignored").status_code, 200)
+        self.assertEqual(self.login(phone="13800000005", code="ignored").status_code, 401)
 
 
 if __name__ == "__main__":

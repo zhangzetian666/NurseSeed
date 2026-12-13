@@ -1,9 +1,10 @@
-<div class="record logs column-titles"><span>操作时间（北京时间）</span><span>手机号</span><span>操作</span><span>平台</span><span>结果</span></div>
+<div class="record logs column-titles"><span>操作时间（北京时间）</span><span>操作人</span><span>操作</span><span>手机号</span><span>平台</span><span>结果</span></div>
 {% for log in logs %}
 <div class="record logs">
   <time>{{log.time|localtime}}</time>
-  <span>{{log.phone or '—'}}</span>
+  <span class="actor">{{log.actor or '—'}}</span>
   <strong>{{log.action}}</strong>
+  <span>{{log.phone or '—'}}</span>
   <span>{{log.device or '—'}}</span>
   <span class="tag {{'good' if log.success else 'bad'}}">{{log.result}}</span>
 </div>

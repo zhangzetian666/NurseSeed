@@ -6,7 +6,7 @@ const pw = require('playwright'),
 (async () => {
   const b = await pw.chromium.launch({ channel: 'msedge', headless: true });
   const zip = require('../src/vendor/jszip.js');
-  const apk = await zip.loadAsync(fs.readFileSync(process.argv[2] || '交付/护研智核 1.2.apk'));
+  const apk = await zip.loadAsync(fs.readFileSync(process.argv[2] || '交付/护研智核 1.4.apk'));
   const real = path.resolve('build/android-smoke');
   fs.mkdirSync(real, { recursive: true });
   assert(!apk.file('assets/ui/qa.js'));
@@ -70,7 +70,7 @@ const pw = require('playwright'),
         }
         case 'login':
           assert.equal(req.phone, account.phone);
-          assert.equal(req.code, '12345678');
+          assert(!Object.hasOwn(req, 'code'));
           session = true;
         case 'session':
           value = session ? { ...account, authenticated: true } : { authenticated: false };
@@ -132,7 +132,7 @@ const pw = require('playwright'),
     await check('login');
     assert.equal(await page.isVisible('#root'), false);
     await page.fill('#account', account.phone);
-    await page.fill('#passcode', '12345678');
+    assert.equal(await page.locator('#passcode').count(), 0);
     await page.tap('#signIn');
     await page.waitForSelector('#mobileMenu');
     assert.equal(session, true);

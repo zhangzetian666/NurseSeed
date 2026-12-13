@@ -18,7 +18,7 @@ if ($LocalDemo) {
     -not [Uri]::TryCreate($AuthUrl, [UriKind]::Absolute, [ref]$origin) -or
     $origin.Port -lt 1) { throw '请使用 -AuthUrl https://服务器域名，可带端口，请勿包含路径或结尾斜杠。' }
 if (-not $OutputDirectory) {
-    $OutputDirectory = Join-Path $PSScriptRoot ($LocalDemo ? '交付/本机联调' : '交付')
+    $OutputDirectory = Join-Path $PSScriptRoot ($LocalDemo ? '交付/本机联调 1.4' : '交付')
 }
 
 function Invoke-AndroidTool([string]$Executable, [string[]]$Arguments, [string]$SigningPassword) {
@@ -188,7 +188,7 @@ try {
     }
 } finally { $check.Dispose() }
 New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
-$target = Join-Path $OutputDirectory ($LocalDemo ? '护研智核 本机联调.apk' : '护研智核 1.2.apk')
+$target = Join-Path $OutputDirectory ($LocalDemo ? '护研智核 本机联调.apk' : '护研智核 1.4.apk')
 Copy-Item -LiteralPath "$work/signed.apk" -Destination $target -Force
 Get-FileHash -Algorithm SHA256 -LiteralPath $target | Format-List
 if ((Resolve-Path -LiteralPath $work).Path -eq $work -and (Split-Path -Parent $work) -eq $buildRoot) {

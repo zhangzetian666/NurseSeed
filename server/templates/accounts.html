@@ -40,7 +40,7 @@
   <button type="button" class="link red" popovertarget="{{prefix}}-unbind-{{d.id}}">解绑</button>
   <section popover id="{{prefix}}-unbind-{{d.id}}" class="panel small-panel">
     <div class="between"><h2>解绑并下线</h2>{{close(prefix~'-unbind-'~d.id)}}</div>
-    <p>确认将「{{d.name}}」从 {{d.phone}} 解绑？设备将退出登录，并释放一个绑定名额。</p>
+    <p>确认将「{{d.name}}」从 {{d.phone}} 解绑？设备将退出登录，并释放一个绑定名额。该手机号仍可再次登录。</p>
     <button name="action" value="unbind" class="danger">确认解绑并下线</button>
   </section>
 </form>
@@ -63,7 +63,7 @@
       {% endfor %}
     </nav>
     <div class="profile">
-      <div class="row"><span class="avatar">{{icon('person',20)}}</span><div><b>{{username}}</b><small>管理员</small></div></div>
+      <div class="row"><span class="avatar">{{icon('person',20)}}</span><div><b>{{username}}</b><small>{{'主管理员' if is_owner else '管理员'}}</small></div></div>
       <form action="/admin/logout" method="post">
         <input type="hidden" name="csrf" value="{{session.csrf}}">
         <button class="plain">{{icon('logout',16)}}退出登录</button>
@@ -86,14 +86,7 @@
         {% endif %}
       </div>
       {% if local_api_pending %}<p class="notice warning" role="status">{{icon('warn')}}用户端暂未接入新版后台。请先保存旧后台名单并关闭旧版服务，新版会自动连接，再刷新本页。</p>{% endif %}
-      {% if notice and not code %}<p class="notice" role="status">{{icon('check')}}{{notice}}</p>{% endif %}
-      {% if code %}
-      <section class="notice issued" role="status">
-        <div><strong>{{accounts[0].phone}} 的一次性登录码</strong><p>仅显示一次，5 分钟有效，旧码已失效。请通过私密渠道转交。</p></div>
-        <output id="code">{{code}}</output>
-        <a class="button" href="/admin">完成并隐藏</a>
-      </section>
-      {% endif %}
+      {% if notice %}<p class="notice" role="status">{{icon('check')}}{{notice}}</p>{% endif %}
       {% if selected=='settings' %}
         {% include 'settings.html' %}
       {% else %}
@@ -118,7 +111,7 @@
             {{token()}}
             <div class="search">{{icon('search')}}<input name="query" aria-label="搜索手机号或备注" value="{{query}}" placeholder="搜索手机号、尾号或备注" maxlength="80"></div>
             <select aria-label="授权状态" name="filter">
-              {% for key, name in [('all','全部状态'),('enabled','已启用'),('expiring','7 天内到期'),('expired','已到期'),('disabled','已停用'),('locked','已锁定'),('full','设备已满')] %}
+              {% for key, name in [('all','全部状态'),('enabled','已启用'),('expiring','7 天内到期'),('expired','已到期'),('disabled','已停用'),('full','设备已满')] %}
               <option value="{{key}}" {% if key==filter %}selected{% endif %}>{{name}}</option>
               {% endfor %}
             </select>
@@ -138,8 +131,8 @@
             </div>
           </footer>
         </section>
-        {% if selected=='accounts' %}<p class="hint">{{icon('device',16)}}每个手机号最多绑定 2 台设备，Windows 和 Android 合并计算。</p>{% endif %}
-        {% if selected=='devices' %}<p class="hint">{{icon('warn',16)}}强制下线保留绑定名额。解绑将释放名额，已发出的登录码仍然有效。</p>{% endif %}
+        {% if selected=='accounts' %}<p class="hint">{{icon('device',16)}}用户输入已授权的手机号即可登录。每个手机号最多绑定 2 台设备，Windows 和 Android 合并计算。</p>{% endif %}
+        {% if selected=='devices' %}<p class="hint">{{icon('warn',16)}}强制下线保留绑定，解绑释放名额。如需阻止再次登录，请在手机号管理中停用该号码。</p>{% endif %}
       {% endif %}
     </main>
   </div>

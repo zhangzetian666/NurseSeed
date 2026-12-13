@@ -27,7 +27,7 @@ internal static partial class Sources
     static async Task<JsonDocument?> PublicMetadata(string address, bool singleton)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, address);
-        request.Headers.UserAgent.ParseAdd("NurseSeed/1.2 (+https://github.com/zhangzetian666/NurseSeed)");
+        request.Headers.UserAgent.ParseAdd("NurseSeed/1.4 (+https://github.com/zhangzetian666/NurseSeed)");
         using var response = await Client.SendAsync(request);
         if (singleton && response.StatusCode == HttpStatusCode.NotFound) return null;
         if (response.StatusCode == HttpStatusCode.TooManyRequests)

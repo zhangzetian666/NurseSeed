@@ -4,10 +4,10 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <DefineConstants>$(DefineConstants);LOCAL_DEMO</DefineConstants>
+    <DefineConstants>$(DefineConstants);LOCAL_DEMO;ACCESS_CHECK</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../src/Access.cs" Link="Access.cs" />
-    <AssemblyMetadata Include="NurseSeedAuth" Value="http://127.0.0.1:18787" />
+    <AssemblyMetadata Include="NurseSeedAuth" Value="http://127.0.0.1:18997" />
   </ItemGroup>
 </Project>

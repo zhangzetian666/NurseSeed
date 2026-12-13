@@ -21,12 +21,9 @@ from storage import Store, Refused, ADMIN_TTL, ZONE
 CONFIG = Path(os.environ.get("NURSE_CONFIG", "/etc/nurseseed/config.json"))
 DATABASE = Path(os.environ.get("NURSE_DB", "/var/lib/nurseseed/auth.sqlite3"))
 MESSAGES = {
-    "issue": "新码已生成，之前的登录码立即失效。",
-    "revoke": "登录码已作废。",
-    "disable": "已停用，并撤销登录码和所有会话。",
-    "enable": "已重新启用，请生成新登录码。",
-    "unlock": "已解除登录锁定，请生成新码。",
-    "logout_all": "所有设备已下线，未使用的登录码已作废。",
+    "disable": "已停用该手机号，所有设备已下线。",
+    "enable": "已重新启用该手机号。",
+    "logout_all": "所有设备已下线，仍可在授权有效期内重新登录。",
     "logout": "已撤销该设备的会话，保留绑定。",
     "unbind": "已解绑，原会话立即失效。",
     "delete": "已删除授权及其所有设备和会话。",
@@ -151,6 +148,7 @@ def create_app(config, database, *, local_demo=False):
         if not store.is_admin(session.get("sid")):
             return render_template("login.html", notice=session.pop("notice", ""))
         return render_template("accounts.html", **store.overview(
+            sid=session["sid"],
             page=request.args.get("page", 1, type=int), filter=request.args.get("filter", "all"),
             view=request.args.get("view", "accounts")))
 
@@ -158,8 +156,8 @@ def create_app(config, database, *, local_demo=False):
     def admin_login():
         store.rate("admin-ip", request.remote_addr or "unknown", 5, 900)
         store.rate("admin-global", "all", 25, 900)
-        expected, password_hash, revision = store.credentials()
         username = request.form.get("username", "")
+        expected, password_hash, revision = store.credentials(username)
         password = request.form.get("password", "")
         if (not password_min <= len(password) <= 256 or not check_password_hash(password_hash, password)
                 or not hmac.compare_digest(expected.encode(), username.encode())):
@@ -184,44 +182,70 @@ def create_app(config, database, *, local_demo=False):
             raise Refused("管理会话已到期，请重新登录。", 401)
         store.rate("admin-action", session["sid"], 60, 60)
 
+    def verify_current(action, owner_only=False):
+        sid = session["sid"]
+        _, password_hash, revision = store.credentials(sid=sid, owner_only=owner_only)
+        current = request.form.get("current_password", "")
+        store.rate("admin-password", sid, 5, 900)
+        if not password_min <= len(current) <= 256 or not check_password_hash(password_hash, current):
+            store.audit(action, success=False, sid=sid)
+            raise Refused("当前密码不正确。", 401)
+        store.refund_attempt("admin-password", sid)
+        return revision
+
     @app.post("/admin/credentials")
     def credentials():
         require_admin()
         username = request.form.get("username", "")
-        current = request.form.get("current_password", "")
         password = request.form.get("new_password", "")
         validate_admin(username, password, password_min)
         if password != request.form.get("confirm_password"):
             raise Refused("两次输入的新密码不一致。")
-        store.rate("admin-password", session["sid"], 5, 900)
-        _, password_hash, revision = store.credentials()
-        if not password_min <= len(current) <= 256 or not check_password_hash(password_hash, current):
-            store.audit("credentials", success=False)
-            raise Refused("当前密码不正确。", 401)
+        revision = verify_current("credentials")
         store.update_admin(session["sid"], revision, username,
                            generate_password_hash(password, method="pbkdf2:sha256:1000000"))
         session.clear()
         session["notice"] = "管理员账号或密码已更新，请重新登录。"
         return redirect(url_for("admin"), 303)
 
+    @app.post("/admin/managers")
+    def managers():
+        require_admin()
+        form, sid = request.form, session["sid"]
+        action = form.get("action", "")
+        if action not in ("add", "delete"):
+            raise Refused("操作不支持。")
+        revision = verify_current("admin_" + action, owner_only=True)
+        if action == "add":
+            username, password = form.get("username", ""), form.get("password", "")
+            validate_admin(username, password, password_min)
+            if password != form.get("confirm_password"):
+                raise Refused("两次输入的密码不一致。")
+            store.add_manager(sid, revision, username, generate_password_hash(password, method="pbkdf2:sha256:1000000"))
+            notice = "已添加管理员，可使用独立账号和密码登录。"
+        else:
+            store.delete_manager(sid, revision, form.get("admin_id", type=int))
+            notice = "已删除该管理员并撤销其全部会话。"
+        return render_template("accounts.html", notice=notice, **store.overview(view="settings", sid=sid))
+
     @app.post("/admin/users")
     def users():
         require_admin()
-        form = request.form
+        form, sid = request.form, session["sid"]
         action = form.get("action", "")
         if action == "search":
             return render_template("accounts.html", **store.overview(
                 query=form.get("query", form.get("phone", "")), filter=form.get("filter", "all"),
-                view=form.get("view", "accounts"), page=form.get("page", 1, type=int)))
+                view=form.get("view", "accounts"), page=form.get("page", 1, type=int), sid=sid))
         if action == "authorize":
             phone = form.get("phone", "").strip()
-            store.authorize(phone, form.get("note", ""), form.get("expires", ""))
-            return render_template("accounts.html", **store.overview(phone), notice="授权已添加。")
+            store.authorize(phone, form.get("note", ""), form.get("expires", ""), sid=sid)
+            return render_template("accounts.html", **store.overview(phone, sid=sid), notice="授权已添加。")
         if action == "batch":
             phones = form.get("phones", "")
-            added = store.batch(phones, form.get("note", ""), form.get("expires", ""))
+            added = store.batch(phones, form.get("note", ""), form.get("expires", ""), sid=sid)
             count = sum(1 for line in phones.splitlines() if line.strip())
-            return render_template("accounts.html", **store.overview(),
+            return render_template("accounts.html", **store.overview(sid=sid),
                                    notice=f"已添加 {added} 个授权，跳过 {count-added} 个重复号码。")
         if action not in MESSAGES:
             raise Refused("操作不支持。")
@@ -229,17 +253,14 @@ def create_app(config, database, *, local_demo=False):
         did = request.form.get("device", type=int)
         if not uid or not 0 < uid < 2**63 or (did is not None and not 0 < did < 2**63):
             raise Refused("记录编号无效。")
-        if action == "issue":
-            store.rate("issue", str(uid), 6, 300)
-        otp = store.manage(uid, action, did, form.get("confirm", ""), note=form.get("note"),
-                           expires=form.get("expires"), days=form.get("days"))
+        store.manage(uid, action, did, form.get("confirm", ""), note=form.get("note"),
+                     expires=form.get("expires"), days=form.get("days"), sid=sid)
         devices = form.get("view") == "devices" and action in ("unbind", "logout")
         if devices:
-            data = store.overview(view="devices")
+            data = store.overview(view="devices", sid=sid)
         else:
-            data = store.overview(uid=None if action == "delete" else uid)
-        return render_template("accounts.html", notice=MESSAGES[action], code=otp,
-                               **data)
+            data = store.overview(uid=None if action == "delete" else uid, sid=sid)
+        return render_template("accounts.html", notice=MESSAGES[action], **data)
 
     return app
 

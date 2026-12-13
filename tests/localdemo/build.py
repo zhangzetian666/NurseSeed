@@ -7,7 +7,7 @@ from notices import write_notices
 
 ROOT = Path(__file__).resolve().parents[2]
 TMP = ROOT / "build" / "localdemo"
-DIST = ROOT / "交付" / "本机联调 1.3"
+DIST = ROOT / "交付" / "本机联调 1.4"
 TMP.mkdir(parents=True, exist_ok=True)
 subprocess.run([
     sys.executable, "-m", "PyInstaller", "--onefile", "--console", "--noconfirm",

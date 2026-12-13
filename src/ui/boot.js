@@ -15,7 +15,7 @@ let signedInPhone = '';
     retry.hidden = !reconnect;
     button.textContent = ready ? '退出当前账号' : '登录';
     for (const el of $('credentials').querySelectorAll('label,.accessHelp')) el.hidden = ready;
-    $('account').required = $('passcode').required = !ready;
+    $('account').required = !ready;
     notice.textContent = message;
   }
   async function enter(account) {
@@ -36,12 +36,10 @@ let signedInPhone = '';
     if (checking || quitting) return;
     checking = button.disabled = retry.disabled = true;
     try {
-      const phone = val('account'),
-        code = val('passcode');
-      if (login && (!/^1[3-9][0-9]{9}$/.test(phone) || !/^[0-9]{8}$/.test(code)))
-        throw Error('请核对手机号和 8 位登录码。');
+      const phone = val('account');
+      if (login && !/^1[3-9][0-9]{9}$/.test(phone)) throw Error('请核对 11 位手机号。');
       if (login) notice.textContent = '正在登录…';
-      const result = await host(login ? 'login' : 'session', login ? { phone, code } : {});
+      const result = await host(login ? 'login' : 'session', login ? { phone } : {});
       if (quitting) return;
       checkedAt = Date.now();
       if (!result.authenticated) {
@@ -77,7 +75,7 @@ let signedInPhone = '';
     }
   }
   actions.logout = () =>
-    ask('退出登录', '本机项目会保留。下次登录需要新登录码，设备名额会继续保留。', '确认退出', signOut);
+    ask('退出登录', '退出后本机项目和设备绑定会保留。换机时请联系管理员解绑。', '确认退出', signOut);
   setInterval(() => {
     if (ready && !QA && !document.hidden) check();
   }, 45000);
