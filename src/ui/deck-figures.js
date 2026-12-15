@@ -50,6 +50,8 @@ function deckChartRows(rows) {
   };
 }
 
+const chartDefault = (d) =>
+  (d.coverMode ?? defaultCover(d)) >= 6 && ((d.variant || 0) + (d.layout || 0)) % 2 ? 'column' : 'bar';
 function drawDeckFigure(kind, rows, env) {
   const { box, tx, disc, line, add, dark, accent, extra, light, muted, ink, white } = env;
   if (kind === 'fishbone') {
@@ -139,6 +141,7 @@ function drawDeckFigure(kind, rows, env) {
   const divisions = Math.ceil((largest * 1.16) / step);
   add({
     type: 'chart',
+    style: env.chartStyle,
     x: 72,
     y: 155,
     w: 1136,
@@ -176,6 +179,71 @@ function deckChartHtml(o) {
     parts.push(text(series.name, cursor + 31, 20.5, 18, ink));
     cursor += legendWidths[i];
   });
+  if (o.style === 'column') {
+    const gutter = Math.max(72, String(+(step * divisions).toPrecision(10)).length * 10 + 25);
+    const group = (w - gutter - 12) / labels.length;
+    const col = Math.min(132, group / (data.length + 1.25));
+    const labelLines = longest > group / 20 ? 2 : 1;
+    const floor = bottom - (labelLines - 1) * 24;
+    for (let i = 0; i <= divisions; i++) {
+      const y = floor - ((floor - top) * i) / divisions;
+      parts.push(
+        '<line x1="' +
+          gutter +
+          '" x2="' +
+          (w - 12) +
+          '" y1="' +
+          y +
+          '" y2="' +
+          y +
+          '" stroke="#' +
+          (i ? grid : muted) +
+          '" stroke-width="1.3"/>',
+      );
+      parts.push(text(String(+(step * i).toPrecision(10)), gutter - 14, y, 16, muted, 'end'));
+    }
+    labels.forEach((label, i) => {
+      const cx = gutter + (i + 0.5) * group;
+      const chars = Array.from(label),
+        size = Math.ceil(chars.length / labelLines);
+      const split = visualLength(label) * 19 > group - 12 && labelLines > 1;
+      const lines = split ? [chars.slice(0, size).join(''), chars.slice(size).join('')] : [label];
+      lines.forEach((s, k) =>
+        parts.push(
+          text(
+            s,
+            cx,
+            floor + 22 + k * 23,
+            Math.min(19, (group - 8) / Math.max(1, visualLength(s))),
+            ink,
+            'middle',
+          ),
+        ),
+      );
+      data.forEach((s, j) => {
+        const x = cx + (j - (data.length - 1) / 2) * (col + 8),
+          value = String(s.values[i]);
+        const len = ((floor - top) * s.values[i]) / (step * divisions);
+        parts.push(
+          '<rect x="' +
+            (x - col / 2) +
+            '" y="' +
+            (floor - len) +
+            '" width="' +
+            col +
+            '" height="' +
+            len +
+            '" fill="#' +
+            colors[j] +
+            '"/>',
+        );
+        parts.push(
+          text(value, x, floor - len - 15, Math.min(19, (col + 2) / visualLength(value)), ink, 'middle', 600),
+        );
+      });
+    });
+    return parts.join('') + '</svg>';
+  }
   for (let i = 0; i <= divisions; i++) {
     const x = left + (i * width) / divisions;
     parts.push(
@@ -216,7 +284,7 @@ function paintDeckChart(deck, slide, o, pos) {
   const data = o.data.map((s) => ({ name: s.name, labels: [...s.labels], values: [...s.values] }));
   slide.addChart(deck.ChartType.bar, data, {
     ...pos,
-    barDir: 'bar',
+    barDir: o.style === 'column' ? 'col' : 'bar',
     barGrouping: 'clustered',
     barGapWidthPct: data.length === 2 ? 82 : 94,
     barOverlapPct: -18,
@@ -234,8 +302,8 @@ function paintDeckChart(deck, slide, o, pos) {
     dataLabelColor: o.ink,
     dataLabelFontSize: 13,
     dataLabelFormatCode: 'General',
-    catAxisOrientation: 'maxMin',
-    catAxisCrossesAt: 'max',
+    catAxisOrientation: o.style === 'column' ? 'minMax' : 'maxMin',
+    catAxisCrossesAt: o.style === 'column' ? 'min' : 'max',
     catAxisLabelFontFace: face,
     catAxisLabelFontSize: 14,
     catAxisLabelColor: o.ink,

@@ -1,4 +1,4 @@
-# 护研智核 1.6 · 本机联调
+# 护研智核 1.7 · 本机联调
 
 ## 登录
 
@@ -7,7 +7,7 @@
 3. 首次创建账号时会自动添加演示手机号，可在「手机号管理」查看。若已删除，请使用「添加授权」或「批量授权」登记测试号码。可填写科室备注和有效期，留空为长期授权。批量时每行一个号码，最多 100 个，重复号码自动跳过。
 4. 打开「护研智核 本机联调.exe」，输入名单中的有效手机号即可登录。无需验证码、短信或密码。**手机号本身无法证明使用者身份。** 知道有效手机号的人在有空余设备名额时也能登录。联调请仅用测试账号及模拟数据。
 5. Windows 和 Android 共用两个绑定名额，同一设备再次登录不多占名额。第三台会被拒绝。换机时在「设备管理」解绑旧设备，再登录新设备。退出登录和强制下线保留设备绑定。需要阻止再次登录时，请停用该手机号。
-6. 主管理员可在「小程序码」上传、替换或移除自有 nursebuddy 正式版小程序码。图片支持 PNG 或 JPEG，最大 2 MB，宽高均不超过 2048 像素。1.6 联调客户端在登录或会话检查时同步当前版本。联调后台的操作只影响本机联调环境。
+6. 主管理员可在「小程序码」上传、替换或移除自有 nursebuddy 正式版小程序码。图片支持 PNG 或 JPEG，最大 2 MB，宽高均不超过 2048 像素。1.7 联调客户端在登录或会话检查时同步当前版本。联调后台的操作只影响本机联调环境。
 7. 在网页点击「退出登录」仅结束当前管理会话。需要停止服务时，在服务窗口中输入 `stop` 并回车。账号、授权、设备和日志会保留。
 
 ## 添加第二位管理员
@@ -22,7 +22,7 @@
 
 - 请仅使用演示信息。账号配置通过当前 Windows 用户的 DPAPI 保护。数据在 `%LOCALAPPDATA%\NurseSeed-Admin`，包括 `settings.dpapi` 和 `accounts.sqlite3`。备份时先停止服务后复制整个目录。更换系统账户或重装系统可能无法解密。删除配置会影响访问已有数据。
 - 客户端工作区单独放在 `%LOCALAPPDATA%\NurseSeed-Demo`。联调环境与正式服务器独立。演示数据不会自动同步到正式环境。
-- 从 1.3 或 1.4 升级时，请先停止旧后台、备份整个目录，再启动 1.6。1.3 的原管理员会成为主管理员，原有授权、绑定和有效会话保留。1.2 本机后台只在内存中保存数据，关闭旧服务前请记录要保留的测试号码，在新版中重新添加。请同时升级两端客户端，旧客户端可能仍显示验证码输入框。
+- 从 1.3 或 1.4 升级时，请先停止旧后台、备份整个目录，再启动 1.7。1.3 的原管理员会成为主管理员，原有授权、绑定和有效会话保留。1.2 本机后台只在内存中保存数据，关闭旧服务前请记录要保留的测试号码，在新版中重新添加。请同时升级两端客户端，旧客户端可能仍显示验证码输入框。
 - 管理页面在端口 18788，用户端接口在 18787。请避免同时启动两版。若旧版占用 18787，新后台可先管理账号，待原端口释放后会自动接入用户端。
 - 启动器仅绑定本机 IPv4 回环地址，拒绝其他来源的页面请求。无需管理员权限、安装证书或开放入站端口。正式服务使用独立 HTTPS 地址，部署详见 [服务端说明](../../server/README.md)。
 
@@ -39,7 +39,7 @@ adb reverse tcp:18787 tcp:18787
 
 ## 构建和测试
 
-在 Windows x64 仓库根目录，使用 Python 3.12、PowerShell 7、.NET 10、JDK 17、Android SDK 35。设置 `JAVA_HOME` 和 `ANDROID_HOME`。下列脚本将管理后台、Windows 联调客户端和 Android 联调 APK 写入 `交付/本机联调 1.6/`。管理后台通过 `server/requirements.txt` 安装 Pillow，用于校验和重新编码小程序码。最终使用者无需安装 Python。
+在 Windows x64 仓库根目录，使用 Python 3.12、PowerShell 7、.NET 10、JDK 17、Android SDK 35。设置 `JAVA_HOME` 和 `ANDROID_HOME`。下列脚本将管理后台、Windows 联调客户端和 Android 联调 APK 写入 `交付/本机联调 1.7/`。管理后台通过 `server/requirements.txt` 安装 Pillow，用于校验和重新编码小程序码。最终使用者无需安装 Python。
 
 ```powershell
 py -3.12 -m venv build/localdemo-venv
@@ -56,7 +56,7 @@ $python = 'build/localdemo-venv/Scripts/python.exe'
 npm install --prefix build/localdemo-browser playwright
 $env:NODE_PATH = (Resolve-Path build/localdemo-browser/node_modules).Path
 node tests/localdemo/check.cjs
-node tests/android.cjs '交付/本机联调 1.6/护研智核 本机联调.apk'
+node tests/android.cjs '交付/本机联调 1.7/护研智核 本机联调.apk'
 & $python -m unittest discover -s server -p test_auth.py
 & $python tests/AccessCheck/check.py
 ```

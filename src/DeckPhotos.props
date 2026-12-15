@@ -1,0 +1,27 @@
+<Project>
+  <!-- Shared Windows, Android and web allowlist. Each entry must also have a source in deck-credits.js. -->
+  <ItemGroup>
+    <DeckPhoto Include="photo-aerial.jpg" />
+    <DeckPhoto Include="photo-assessment.jpg" />
+    <DeckPhoto Include="photo-campus.jpg" />
+    <DeckPhoto Include="photo-family.jpg" />
+    <DeckPhoto Include="photo-heart.jpg" />
+    <DeckPhoto Include="photo-hospital.jpg" />
+    <DeckPhoto Include="photo-hygiene.jpg" />
+    <DeckPhoto Include="photo-lab.jpg" />
+    <DeckPhoto Include="photo-library.jpg" />
+    <DeckPhoto Include="photo-mask.jpg" />
+    <DeckPhoto Include="photo-medication.jpg" />
+    <DeckPhoto Include="photo-monitor.jpg" />
+    <DeckPhoto Include="photo-newborn.jpg" />
+    <DeckPhoto Include="photo-research.jpg" />
+    <DeckPhoto Include="photo-rounds.jpg" />
+    <DeckPhoto Include="photo-scope.jpg" />
+    <DeckPhoto Include="photo-stethoscope.jpg" />
+    <DeckPhoto Include="photo-surgery.jpg" />
+    <DeckPhoto Include="photo-team.jpg" />
+    <DeckPhoto Include="photo-tower.jpg" />
+    <DeckPhoto Include="photo-ward.jpg" />
+    <DeckPhoto Include="photo-writing.jpg" />
+  </ItemGroup>
+</Project>

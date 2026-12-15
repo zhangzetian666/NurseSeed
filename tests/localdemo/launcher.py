@@ -241,7 +241,7 @@ def main():
             if not api:
                 print("请在记录旧版名单后关闭旧版服务。新版会自动接入用户端。", flush=True)
             print(f"""
-  护研智核  |  授权管理 1.6
+  护研智核  |  授权管理 1.7
 
   管理地址   {local.origin}/admin
   本机数据   {directory}

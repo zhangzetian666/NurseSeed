@@ -1,4 +1,4 @@
-# 护研智核网页版与授权服务 1.6
+# 护研智核网页版与授权服务 1.7
 
 服务使用 Flask、Waitress 和 SQLite，部署在一台服务器上。网页版、Windows 与 Android 使用同一个授权库。管理员登记手机号后，用户输入已授权的手机号即可登录。客户端无需验证码或密码。服务不发送短信，不接受用户自行注册。
 
@@ -40,8 +40,8 @@
 在 Ubuntu 22.04 x86_64 主机上核对压缩包的 SHA-256，再解包并校验内部清单。包内含 Python 3.10 的二进制依赖，安装时 pip 从包内读取。操作系统组件和申请公开证书仍需联网。仅解压不会启动服务。
 
 ```bash
-sha256sum NurseSeed-server-1.6-ubuntu22.04-x64.tar.gz
-tar -xzf NurseSeed-server-1.6-ubuntu22.04-x64.tar.gz
+sha256sum NurseSeed-server-1.7-ubuntu22.04-x64.tar.gz
+tar -xzf NurseSeed-server-1.7-ubuntu22.04-x64.tar.gz
 cd nurseseed-auth
 sha256sum --check SHA256SUMS
 ```
@@ -94,7 +94,7 @@ sudo journalctl -u nurseseed-cert.service -n 30
 
 首次安装设置主管理员账号和密码。账号使用 3 至 32 位英文字母、数字、点、短横线或下划线。正式服务的密码为 12 至 128 个字符，没有默认密码。非交互模式可使用 `sudo env NURSE_ADMIN_USERNAME=your_admin NURSE_ADMIN_PASSWORD_FILE=/root/nurseseed-pass bash deploy.sh ...`，文件必须只包含口令，归 root 所有且权限为 0600 或 0400。请使用受保护的临时文件，在安全记录口令后妥善清除明文副本。不要把口令直接放进命令行。
 
-升级到 1.6 前，请备份完整配置和数据库。从 1.5 升级时，首次启动自动增加独立的小程序码数据表，初始为空。1.4 版 Windows、Android 可继续登录，只有支持小程序码同步的客户端才会使用新字段。从更早版本升级时，设备表首次启动自动迁移以支持网页端。首次启动将原管理员迁移为主管理员，保留网页修改过的登录信息、授权、设备绑定和有效会话，移除旧验证码及错误次数限制字段。旧版未设置用户名的服务器使用 `admin` 和原密码登录，建议立即修改。升级后用户只需输入授权手机号，旧版客户端可能仍显示过时的登录步骤。
+升级到 1.7 前，请备份完整配置和数据库。1.6 升到 1.7 没有新的数据表。若从 1.5 升级，首次启动自动增加独立的小程序码数据表，初始为空。1.4 版 Windows、Android 可继续登录，只有支持小程序码同步的客户端才会使用新字段。从更早版本升级时，设备表首次启动自动迁移以支持网页端。首次启动将原管理员迁移为主管理员，保留网页修改过的登录信息、授权、设备绑定和有效会话，移除旧验证码及错误次数限制字段。旧版未设置用户名的服务器使用 `admin` 和原密码登录，建议立即修改。升级后用户只需输入授权手机号，旧版客户端可能仍显示过时的登录步骤。
 
 部署脚本会先检查站点和专用文件冲突，再安装服务环境和运行本地测试。脚本使用 `/opt/nurseseed-auth`、`/etc/nurseseed`、`/var/lib/nurseseed`、`/var/www/nurseseed-acme`、`/etc/nginx/conf.d/nurseseed-auth.conf` 和同名 systemd 服务。不会修改默认站点。更新时，备份数据库及配置后使用相同地址和相同证书模式重跑部署命令，原来的管理口令与数据保留。站点配置由脚本生成，手工修改前应另外备份。
 
@@ -152,4 +152,4 @@ python3 -m venv .venv
 bash -n deploy.sh
 ```
 
-从仓库根目录运行 `python3 scripts/package-server.py` 可重新生成 1.6 压缩包。构建时需使用 pip 下载 Ubuntu 22.04 x86_64、Python 3.10 对应的二进制依赖。脚本校验压缩包内文件并输出 SHA-256，不会部署服务。
+从仓库根目录运行 `python3 scripts/package-server.py` 可重新生成 1.7 压缩包。构建时需使用 pip 下载 Ubuntu 22.04 x86_64、Python 3.10 对应的二进制依赖。脚本校验压缩包内文件并输出 SHA-256，不会部署服务。

@@ -42,7 +42,7 @@ internal sealed partial class Studio : Form
     public Studio(string path, bool testing)
     {
         root = path; test = testing;
-        Text = "护研智核 1.6  ·  NurseSeed";
+        Text = "护研智核 1.7  ·  NurseSeed";
 #if LOCAL_DEMO
         Text += "  ·  仅供本机联调  ·  演示号码 13900000000";
 #endif

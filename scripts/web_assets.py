@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import shutil
 import tempfile
+import xml.etree.ElementTree as ET
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -18,6 +19,17 @@ def source(name):
         raise ValueError(name)
     return next((d / name).read_text(encoding='utf-8-sig')
                 for d in (WEB, UI, VENDOR, ROOT / 'nursebuddy' / 'lib') if (d / name).is_file())
+
+
+def deck_photos():
+    entries = ET.parse(ROOT / 'src' / 'DeckPhotos.props').findall('ItemGroup/DeckPhoto')
+    if not entries:
+        raise ValueError('Missing presentation photo manifest')
+    for entry in entries:
+        name = entry.get('Include', '')
+        if not re.fullmatch(r'photo-[a-z0-9_-]+\.jpg', name) or (UI / name).is_symlink():
+            raise ValueError(f'Invalid presentation photo: {name}')
+        yield UI / name
 
 
 def build(destination):
@@ -57,7 +69,7 @@ def build(destination):
     (destination / 'workspace.js').write_bytes(workspace.encode())
     sources = [VENDOR / 'pptxgenjs.js', VENDOR / 'jszip.js', VENDOR / 'jstat.js',
                UI / 'mark.svg', UI / 'hero.svg', UI / 'buddy.png', UI / 'yixiao.png',
-               *sorted(UI.glob('photo-*.jpg')), ROOT / 'docs' / 'photo-sources.md']
+               *deck_photos(), ROOT / 'docs' / 'photo-sources.md']
     for name in ('lucide', 'jstat', 'jszip', 'pptxgenjs'):
         sources.append(VENDOR / (name + '-LICENSE.txt'))
     for path in sources:
@@ -65,7 +77,7 @@ def build(destination):
 
 
 if __name__ == '__main__':
-    output = ROOT / '交付' / 'NurseSeed-web-1.6.zip'
+    output = ROOT / '交付' / 'NurseSeed-web-1.7.zip'
     output.parent.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         stage = Path(tmp) / 'app'

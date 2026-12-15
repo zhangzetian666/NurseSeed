@@ -30,7 +30,7 @@ internal static partial class Sources
     static async Task<string?> PublicText(string address, bool singleton = false)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, address);
-        request.Headers.UserAgent.ParseAdd("NurseSeed/1.6 (+https://github.com/zhangzetian666/NurseSeed)");
+        request.Headers.UserAgent.ParseAdd("NurseSeed/1.7 (+https://github.com/zhangzetian666/NurseSeed)");
         request.Version = HttpVersion.Version20;
         request.VersionPolicy = HttpVersionPolicy.RequestVersionOrLower;
         using var response = await Client.SendAsync(request);

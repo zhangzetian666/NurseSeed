@@ -20,4 +20,4 @@ def write_notices(directory):
 
 
 if __name__ == "__main__":
-    write_notices(Path(__file__).resolve().parents[2] / "交付" / "本机联调 1.6" / "Licenses")
+    write_notices(Path(__file__).resolve().parents[2] / "交付" / "本机联调 1.7" / "Licenses")

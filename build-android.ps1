@@ -19,7 +19,7 @@ if ($LocalDemo) {
     -not [Uri]::TryCreate($AuthUrl, [UriKind]::Absolute, [ref]$origin) -or
     $origin.Port -lt 1) { throw '请使用 -AuthUrl https://服务器域名，可带端口，请勿包含路径或结尾斜杠。' }
 if (-not $OutputDirectory) {
-    $OutputDirectory = Join-Path $PSScriptRoot ($LocalDemo ? '交付/本机联调 1.6' : '交付')
+    $OutputDirectory = Join-Path $PSScriptRoot ($LocalDemo ? '交付/本机联调 1.7' : '交付')
 }
 
 function Invoke-AndroidTool([string]$Executable, [string[]]$Arguments, [string]$SigningPassword) {
@@ -116,15 +116,18 @@ $ui = Join-Path $work 'assets/ui'
 $licenses = Join-Path $work 'assets/licenses'
 # Package only explicitly selected files. Never copy a directory or a photo-* glob
 # from a working tree that may also contain private imports or local experiments.
+$photos = [xml][IO.File]::ReadAllText("$PSScriptRoot/src/DeckPhotos.props")
+$photoNames = @($photos.Project.ItemGroup.DeckPhoto.Include)
+if (-not $photoNames.Count -or ($photoNames -cnotmatch '^photo-[a-z0-9_-]+\.jpg$')) {
+    throw 'Invalid presentation photo manifest.'
+}
 $uiFiles = @(
-    'index.html','style.css','access.css','mobile.css','resources.css','search.css',
+    'index.html','style.css','access.css','mobile.css','resources.css','search.css','deck-studio.css',
     'android.js','boot.js','catalog.js','core.js','data.js','evidence.js','imports.js','learn.js',
     'mobile.js','outputs.js','quality.js','research.js','resources.js','search.js','templates.js',
-    'deck-content.js','deck-credits.js','deck-export.js','deck-figures.js','deck-render.js',
-    'mark.svg','hero.svg','yixiao.png','buddy.png',
-    'photo-aerial.jpg','photo-campus.jpg','photo-hospital.jpg','photo-library.jpg','photo-mask.jpg',
-    'photo-research.jpg','photo-scope.jpg','photo-stethoscope.jpg','photo-tower.jpg','photo-ward.jpg'
-)
+    'deck-content.js','deck-credits.js','deck-export.js','deck-figures.js','deck-render.js','deck-studio.js',
+    'mark.svg','hero.svg','yixiao.png','buddy.png'
+) + $photoNames
 $vendors = @('lucide','jstat','jszip','pptxgenjs')
 foreach ($file in $uiFiles) {
     $source = Get-Item -LiteralPath "$PSScriptRoot/src/ui/$file"
@@ -222,7 +225,7 @@ if ($CheckOnly) {
     Write-Output "Android 编译及 $($expected.Count) 项资源检查通过。未签名，未输出安装包。"
 } else {
     New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
-    $target = Join-Path $OutputDirectory ($LocalDemo ? '护研智核 本机联调.apk' : '护研智核 1.6.apk')
+    $target = Join-Path $OutputDirectory ($LocalDemo ? '护研智核 本机联调.apk' : '护研智核 1.7.apk')
     Copy-Item -LiteralPath $candidate -Destination $target -Force
     Get-FileHash -Algorithm SHA256 -LiteralPath $target | Format-List
 }

@@ -6,10 +6,21 @@ const pw = require('playwright'),
   assert = require('node:assert/strict');
 (async () => {
   const zip = require('../src/vendor/jszip.js');
-  const apk = await zip.loadAsync(fs.readFileSync(process.argv[2] || '交付/护研智核 1.6.apk'));
+  const apk = await zip.loadAsync(fs.readFileSync(process.argv[2] || '交付/护研智核 1.7.apk'));
   const real = path.resolve('build/android-smoke');
   fs.mkdirSync(real, { recursive: true });
   assert(!apk.file('assets/ui/qa.js'));
+  for (const file of ['deck-studio.js', 'deck-studio.css']) assert.ok(apk.file('assets/ui/' + file), file);
+  const photos =
+    fs
+      .readFileSync(path.resolve(__dirname, '../src/DeckPhotos.props'), 'utf8')
+      .match(/photo-[a-z0-9_-]+\.jpg/g) || [];
+  assert.deepEqual(
+    Object.keys(apk.files)
+      .filter((name) => /^assets\/ui\/.*\.jpg$/i.test(name))
+      .sort(),
+    photos.map((name) => 'assets/ui/' + name).sort(),
+  );
   assert(!Object.keys(apk.files).some((name) => name.includes('\\')));
   assert(apk.file('classes.dex'));
   const origin = await apk.file('assets/auth.txt').async('string');
@@ -32,7 +43,9 @@ const pw = require('playwright'),
     const account = { phone: '13800000000' };
     const images = new Map();
     const advertise = (image) => {
-      const hash = createHash('sha256').update(Buffer.from(image.split(',')[1], 'base64')).digest('hex');
+      const hash = createHash('sha256')
+        .update(Buffer.from(image.split(',')[1], 'base64'))
+        .digest('hex');
       images.set(hash, image);
       account.miniCodeSha = hash;
     };
@@ -152,7 +165,7 @@ const pw = require('playwright'),
     await snap('login');
     await check('login');
     assert.equal(await page.isVisible('#root'), false);
-    const firstCode = 'data:image/png;base64,' + await apk.file('assets/ui/buddy.png').async('base64');
+    const firstCode = 'data:image/png;base64,' + (await apk.file('assets/ui/buddy.png').async('base64'));
     const nextCode = await page.evaluate(() => {
       const canvas = document.createElement('canvas');
       canvas.width = canvas.height = 32;
@@ -162,16 +175,22 @@ const pw = require('playwright'),
     const thumbnail = '.resourceOpen[data-x="mini"] .qrThumb img';
     const popup = '#modal[open] .qrDetail[data-mini]';
     async function expectImage(selector, src) {
-      await page.waitForFunction(([target, expected]) => {
-        const img = document.querySelector(target);
-        return img?.getAttribute('src') === expected && img.naturalWidth > 0;
-      }, [selector, src]);
+      await page.waitForFunction(
+        ([target, expected]) => {
+          const img = document.querySelector(target);
+          return img?.getAttribute('src') === expected && img.naturalWidth > 0;
+        },
+        [selector, src],
+      );
     }
     async function refresh(periodic = false) {
       const before = await page.evaluate(() => window.delivered.session);
       await page.clock.fastForward(periodic ? 45000 : 1200);
       if (!periodic) await page.evaluate(() => window.nurseResume());
-      await page.waitForFunction((n) => window.delivered.session > n && !document.getElementById('signIn').disabled, before);
+      await page.waitForFunction(
+        (n) => window.delivered.session > n && !document.getElementById('signIn').disabled,
+        before,
+      );
     }
     advertise(firstCode);
     await page.fill('#account', account.phone);
@@ -218,9 +237,27 @@ const pw = require('playwright'),
     await page.tap('#mobileTabs [data-x="gallery"]');
     await snap('gallery');
     await check('gallery');
+    await page.selectOption('#galleryKind', '1');
+    assert.equal(await page.locator('.deckOpen').count(), 12);
+    await page.fill('#deckSearch', '呼叫器');
+    assert(await page.locator('.deckOpen[data-x="deck-0-0"]').count());
+    await page.fill('#deckSearch', '');
+    await page.selectOption('#galleryKind', '0');
     await page.tap('.deckOpen');
     await snap('cover');
     await check('cover');
+    await page.tap('[data-a="overviewDeck"]');
+    assert.equal(await page.locator('.studioOverview .scene').count(), 14);
+    await check('long preview');
+    await page.tap('.studioOverview button:nth-child(7)');
+    assert(await page.locator('#bigSlide .deckCell').count());
+    await page.tap('[data-a="overviewDeck"]');
+    await page.tap('.studioOverview button:first-child');
+    const beforeExport = await page.evaluate(() => S.projects.length);
+    await page.tap('#downloadSample');
+    await page.waitForFunction(() => !document.getElementById('downloadSample').disabled);
+    assert.equal(calls.filter((s) => s === 'export').length, 1);
+    assert.equal(await page.evaluate(() => S.projects.length), beforeExport);
     for (let i = 0; i < 4; i++) await page.tap('.previewControls button:last-child');
     await snap('preview');
     await check('preview');
@@ -235,7 +272,19 @@ const pw = require('playwright'),
     await snap('editor');
     await check('editor');
     await page.evaluate('actions.exportSlides()');
-    assert(calls.includes('export'));
+    assert.equal(calls.filter((s) => s === 'export').length, 2);
+    await page.evaluate(() => actions.slide(3));
+    await page.selectOption('#pagePhoto', 'heart');
+    assert((await page.locator('#liveDeck img').first().getAttribute('src')).endsWith('photo-heart.jpg'));
+    await page.selectOption('#pageKind', 'chart');
+    await page.fill('#sb', '项目|当月\n甲|15\n乙|8');
+    await page.selectOption('#chartStyle', 'column');
+    const column = await page.locator('#liveDeck svg rect').last().getAttribute('height');
+    await page.selectOption('#chartStyle', 'bar');
+    const bar = await page.locator('#liveDeck svg rect').last().getAttribute('height');
+    assert(Number(column) > Number(bar));
+    await page.evaluate(() => actions.saveSlide());
+    assert.equal(await page.evaluate(() => p.slides[3].chartStyle), 'bar');
     await page.evaluate('persist()');
     assert(saved > 0);
     assert(!state.includes(nextCode) && !state.includes(account.miniCodeSha));

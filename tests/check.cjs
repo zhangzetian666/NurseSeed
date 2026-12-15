@@ -26,6 +26,7 @@ for (let file of [
   'deck-content',
   'deck-figures',
   'deck-render',
+  'deck-studio',
   'search',
 ])
   vm.runInContext(fs.readFileSync('src/ui/' + file + '.js', 'utf8'), env, { filename: file });
@@ -181,6 +182,9 @@ assert.equal(pareto('A,5\nB,2\nB,4')[0][1], 6);
 assert.throws(() => gantt('A,1,3\nB,3,1,1'));
 assert.equal(gantt('A,1,3\nB,4,1,1').length, 2);
 assert.equal(deckTemplates.length, 120);
+const photos = fs.readFileSync('src/DeckPhotos.props', 'utf8').match(/photo-[a-z0-9_-]+\.jpg/g) || [];
+assert.deepEqual(photos.sort(), Object.keys(run('deckCredits')).map(id => 'photo-' + id + '.jpg').sort());
+for (const photo of photos) assert.ok(fs.lstatSync('src/ui/' + photo).isFile(), photo);
 let n = 0;
 for (const t of deckTemplates) {
   let design = deckDesign(t);
@@ -191,6 +195,8 @@ for (const t of deckTemplates) {
     assert.ok(s.n && s.t && s.b);
     assert.doesNotMatch(s.b, /undefined|\[object Object\]/);
     const parts = slideScene(s, i, slides.length, { ...design, slides });
+    for (const image of parts.filter(o => o.type === 'image' && o.src.startsWith('photo-')))
+      assert.ok(photos.includes(image.src), t.id + ' missing packaged photo ' + image.src);
     if (s.kind && !['cover', 'divider', 'closing'].includes(s.kind))
       assert.ok(run('deckFits')(s.kind, run('splitDeckRows')(s.b)), t.id + ' ' + s.t + ' ' + s.kind);
     for (const { x, y, w, h } of parts)

@@ -14,21 +14,21 @@ const seriesTitles = [
   'TEAM REPORT',
 ];
 const mediaByScene = [
-  ['tower', 'ward', 'scope', 'campus'],
-  ['scope', 'hospital', 'stethoscope', 'ward'],
-  ['research', 'library', 'campus', 'scope'],
-  ['campus', 'library', 'scope', 'aerial'],
-  ['library', 'scope', 'research', 'campus'],
-  ['aerial', 'hospital', 'ward', 'scope'],
-  ['stethoscope', 'scope', 'mask', 'library'],
-  ['library', 'mask', 'scope', 'research'],
-  ['campus', 'hospital', 'scope', 'aerial'],
-  ['hospital', 'ward', 'campus', 'research'],
-  ['mask', 'scope', 'hospital', 'ward'],
-  ['hospital', 'aerial', 'campus', 'scope'],
+  ['tower', 'ward', 'rounds', 'monitor', 'hospital', 'writing', 'family', 'assessment', 'scope', 'surgery'],
+  ['rounds', 'newborn', 'family', 'monitor', 'surgery', 'assessment', 'heart', 'scope', 'ward', 'writing'],
+  ['writing', 'team', 'library', 'rounds', 'scope', 'campus', 'family', 'monitor', 'lab', 'tower'],
+  ['campus', 'library', 'writing', 'tower', 'rounds', 'surgery', 'team', 'scope', 'research', 'hospital'],
+  ['library', 'rounds', 'writing', 'team', 'lab', 'campus', 'research', 'monitor', 'ward', 'scope'],
+  ['hospital', 'team', 'lab', 'writing', 'rounds', 'hygiene', 'ward', 'monitor', 'family', 'scope'],
+  ['family', 'ward', 'scope', 'heart', 'newborn', 'hygiene', 'rounds', 'library', 'writing', 'tower'],
+  ['rounds', 'team', 'family', 'writing', 'library', 'ward', 'scope', 'lab', 'monitor', 'campus'],
+  ['tower', 'hospital', 'team', 'rounds', 'scope', 'library', 'campus', 'aerial', 'writing', 'lab'],
+  ['monitor', 'surgery', 'hospital', 'rounds', 'family', 'assessment', 'newborn', 'scope', 'ward', 'team'],
+  ['hygiene', 'monitor', 'rounds', 'team', 'ward', 'lab', 'surgery', 'hospital', 'writing', 'family'],
+  ['tower', 'hospital', 'team', 'rounds', 'library', 'lab', 'writing', 'scope', 'campus', 'ward'],
 ];
 const defaultCover = ({ layout = 2, variant = 0 }) =>
-  ([0, 1, 2, 3, 5, 4, 1, 5, 2, 0, 4, 3][layout] + variant) % 6;
+  6 + (([0, 3, 1, 5, 4, 2, 4, 3, 0, 1, 5, 2][layout] + variant * 5) % 6);
 function deckDesign(t) {
   const variant = topicOrder(t);
   return {
@@ -106,11 +106,17 @@ function slideScene(slide, idx, total, design) {
   const category = design.layout == null ? '护理科研汇报' : deckSeries[layout][0],
     kicker = design.layout == null ? 'NURSING RESEARCH' : seriesTitles[layout],
     pool = mediaByScene[layout];
-  const imageAt = (n) => pool[(variant + n) % pool.length];
+  const imageAt = (n) => {
+    const selection = design.slides?.[0]?.example && examplePhotos[layout]?.[idx];
+    return selection && n > 0 && !['cover', 'closing', 'contents'].includes(slide.kind)
+      ? selection
+      : pool[(variant + n) % pool.length];
+  };
+  const pagePhoto = Object.hasOwn(deckCredits, slide.photo) ? slide.photo : '';
   const bg = design.coverPhoto ? 'personal' : imageAt(0),
     toc = deckNav(design),
     topic = design.slides?.[0]?.t || design.deckName || design.topic || category;
-  const box = (x, y, w, h, color) => add({ type: 'rect', x, y, w, h, color }),
+  const box = (x, y, w, h, color, cut) => add({ type: 'rect', x, y, w, h, color, cut }),
     disc = (x, y, d, color) => add({ type: 'ellipse', x, y, w: d, h: d, color });
   const line = (x1, y1, x2, y2, width, color) =>
     add({
@@ -123,10 +129,14 @@ function slideScene(slide, idx, total, design) {
       width,
       color,
     });
-  const pic = (id, x = 0, y = 0, w = 1280, h = 720) =>
-    add({ type: 'image', id, src: deckMedia(id, design), x, y, w, h });
+  let firstPicture = true;
+  const pic = (id, x = 0, y = 0, w = 1280, h = 720, cut) => {
+    if (firstPicture && pagePhoto && idx > 0) id = pagePhoto;
+    firstPicture = false;
+    add({ type: 'image', id, src: deckMedia(id, design), x, y, w, h, cut });
+  };
   // Stops are (offset %, color, opacity %). They become editable gradient fills.
-  const shade = (x, y, w, h, angle, stops) => add({ type: 'gradient', x, y, w, h, angle, stops });
+  const shade = (x, y, w, h, angle, stops, cut) => add({ type: 'gradient', x, y, w, h, angle, stops, cut });
   const wash = (c, opacity = 90) =>
     shade(0, 0, 1280, 720, 0, [
       [0, c, opacity],
@@ -159,7 +169,7 @@ function slideScene(slide, idx, total, design) {
     tx(other.join('\n'), x, y + 47, w, 60, 21, c, false, align, { italic: true });
   };
   const mark = (c = muted, align = 'left') =>
-    tx('护研智核    /    AI 辅助生成，请人工复核', 65, 661, 1150, 35, 14, c, false, align);
+    tx(studioAttribution(design), 65, 661, 1150, 35, 14, c, false, align);
   const mode = design.coverMode ?? defaultCover(design);
   const ribbon = () => {
     wave(597, 123, 'D4A252', 0);
@@ -171,6 +181,42 @@ function slideScene(slide, idx, total, design) {
   const rows = splitDeckRows(slide.b);
   const requested = slide.kind || (idx === 5 && validDeckFigure('chart', rows) ? 'chart' : 'text');
   const kind = deckFits(requested, rows) ? requested : 'text';
+  const chapter = slide.section ?? 0;
+  if (
+    mode >= 6 &&
+    studioOpening({
+      idx,
+      kind,
+      mode,
+      chapter,
+      layout,
+      design,
+      slide,
+      dark,
+      accent,
+      light,
+      white,
+      ink,
+      muted,
+      kicker,
+      pic,
+      box,
+      tx,
+      center,
+      shade,
+      wave,
+      jump,
+      imageAt,
+      bg,
+      toc,
+      rows,
+      disc,
+      title,
+      extra,
+      details,
+    })
+  )
+    return a;
   if (cover) {
     if (mode === 0) {
       pic(bg);
@@ -258,22 +304,11 @@ function slideScene(slide, idx, total, design) {
     }
     return a;
   }
-  const chapter = slide.section ?? 0;
   function footer() {
     box(72, 642, 1136, 1.5, rule);
     tx(category, 72, 657, 295, 40, 18, dark, true);
-    center('护研智核    /    AI 辅助生成，请人工复核', 360, 654, 560, 46, 14, muted);
-    tx(
-      sequenceNumber(idx + 1) + '  /  ' + sequenceNumber(total),
-      978,
-      654,
-      228,
-      46,
-      17,
-      dark,
-      true,
-      'right',
-    );
+    center(studioAttribution(design), 360, 654, 560, 46, 14, muted);
+    tx(sequenceNumber(idx + 1) + '  /  ' + sequenceNumber(total), 978, 654, 228, 46, 17, dark, true, 'right');
     box(0, 711, 1280, 9, dark);
   }
   if (kind === 'divider') {
@@ -319,7 +354,7 @@ function slideScene(slide, idx, total, design) {
     ]);
     tx('CONTENTS', col + 57, 399, 335, 65, 28, 'FAE1AC', true);
     title(col + 51, 461, 361, 110, 70, white, 'left', true);
-    tx('护研智核    /    AI 辅助生成，请人工复核', col + 55, 655, 379, 40, 14, white);
+    tx(studioAttribution(design), col + 55, 655, 379, 40, 14, white);
     rows.forEach(([name, desc], i) => {
       const top = 90 + 137 * i;
       tx(sequenceNumber(i + 1), offset, top, 95, 96, 48, accent, true);
@@ -331,19 +366,50 @@ function slideScene(slide, idx, total, design) {
     return a;
   }
   // Chapter tabs link to actual divider slides; page additions and long-text continuations recalculate the targets.
-  box(0, 0, 1280, 7, dark);
-  tx(kicker, 72, 22, 448, 40, 17, dark, true);
-  toc.forEach(({ name, to }, i) => {
-    let x = 545 + i * 166,
-      on = i === slide.section;
-    box(x, 8, 161, 54, on ? dark : light);
-    center(name, x + 4, 11, 153, 47, 19, on ? white : dark, on);
-    jump(to, x, 8, 161, 54);
-  });
-  title(69, 69, 1138, 70, 42);
+  if (mode >= 6)
+    studioHeader({ mode, dark, accent, white, light, box, tx, title, center, toc, jump, slide, kicker });
+  else {
+    box(0, 0, 1280, 7, dark);
+    tx(kicker, 72, 22, 448, 40, 17, dark, true);
+    toc.forEach(({ name, to }, i) => {
+      let x = 545 + i * 166,
+        on = i === slide.section;
+      box(x, 8, 161, 54, on ? dark : light);
+      center(name, x + 4, 11, 153, 47, 19, on ? white : dark, on);
+      jump(to, x, 8, 161, 54);
+    });
+    title(69, 69, 1138, 70, 42);
+  }
   footer();
+  if (
+    mode >= 6 &&
+    studioBody({
+      kind,
+      mode,
+      chapter,
+      dark,
+      white,
+      accent,
+      light,
+      ink,
+      muted,
+      rule,
+      rows,
+      pic,
+      box,
+      disc,
+      tx,
+      center,
+      shade,
+      imageAt,
+      idx,
+      variant,
+    })
+  )
+    return a;
   if (['chart', 'fishbone', 'gantt'].includes(kind)) {
     drawDeckFigure(kind, rows, {
+      chartStyle: slide.chartStyle || chartDefault(design),
       box,
       tx,
       disc,
@@ -361,9 +427,7 @@ function slideScene(slide, idx, total, design) {
   } else if (kind === 'table') {
     const len = rows[0].length,
       weights = rows[0].map((_, j) => Math.max(5, ...rows.map((r) => Math.min(15, r[j].length))));
-    const widths = weights.map(
-      (w) => 1136 * (0.45 / len + (0.55 * w) / weights.reduce((a, b) => a + b, 0)),
-    );
+    const widths = weights.map((w) => 1136 * (0.45 / len + (0.55 * w) / weights.reduce((a, b) => a + b, 0)));
     const height = Math.min(109, 436 / rows.length);
     const size = Math.min(
       24,
@@ -471,6 +535,7 @@ function slideHtml(slide, index, total, design) {
             o.h / 7.2 +
             '%;',
           v = '';
+        pos += studioClip(o.cut);
         if (o.type === 'image') return '<img alt="" style="' + pos + '" src="' + esc(o.src) + '">';
         if (o.type === 'gradient')
           pos +=
@@ -507,7 +572,19 @@ function slideHtml(slide, index, total, design) {
           v = esc(o.value);
         } else if (o.type === 'jump')
           return '<span class="slideJump" data-jump="' + o.to + '" style="' + pos + '"></span>';
-        else if (o.type === 'line') {
+        else if (o.type === 'line' && (o.h <= 0.01 || o.w <= 0.01)) {
+          // Horizontal and vertical SVG viewports round down to zero on small previews.
+          const dim = o.h <= 0.01 ? 'height' : 'width';
+          pos +=
+            dim +
+            ':max(0.55px,' +
+            o.width / 12.8 +
+            'cqw);background:#' +
+            o.color +
+            ';transform:' +
+            (o.h <= 0.01 ? 'translateY' : 'translateX') +
+            '(-50%);';
+        } else if (o.type === 'line') {
           v =
             '<svg viewBox="0 0 ' +
             o.w +
@@ -604,7 +681,9 @@ function slideBrowser(t) {
     esc(slides[templatePage].t) +
     '</b>' +
     btn('下一页', 'turnDeck', t.id + '|1', 'chevron-right', 'chip') +
-    '</div><div class="film">' +
+    '</div><details class="pageCue"><summary>本页讲者备注</summary><p>' +
+    esc(slides[templatePage].n) +
+    '</p></details><div class="film">' +
     slides
       .map(
         (s, i) =>
@@ -643,7 +722,7 @@ document.addEventListener('click', (e) => {
     }
 });
 document.addEventListener('keydown', (e) => {
-  if (!$('slideBrowser') || e.target.closest('input,textarea,select')) return;
+  if (!$('bigSlide') || e.target.closest('input,textarea,select')) return;
   if (['ArrowLeft', 'ArrowRight'].includes(e.key)) {
     e.preventDefault();
     $('slideBrowser').querySelectorAll('.previewControls button')[e.key === 'ArrowLeft' ? 0 : 1].click();

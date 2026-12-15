@@ -1,0 +1,201 @@
+.catalogTools {
+  padding: 18px 20px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.studioSearch {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+}
+.studioSearch input {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  padding-left: 2px;
+  width: 100%;
+  min-width: 0;
+}
+.studioSearch select {
+  max-width: 160px;
+  color: var(--ink);
+}
+.catalogTools .deckFilter {
+  margin: 16px 0 0;
+  gap: 7px;
+}
+.deckPeek {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  padding: 4px 0;
+  background: #e8eef2;
+  border-top: 1px solid #f4f8fb;
+  pointer-events: none;
+}
+.deckPeek .scene {
+  overflow: hidden;
+}
+.studioDetail {
+  position: sticky;
+  top: 0;
+  min-width: 0;
+}
+.studioDetail small,
+.studioSpecs small {
+  line-height: 1.6;
+  display: block;
+}
+.studioDetail .field {
+  margin-bottom: 0;
+}
+.studioDetail .btn,
+.studioDetail .soft {
+  justify-content: center;
+}
+.studioSpecs {
+  padding: 12px 14px;
+  background: var(--bg);
+  border-left: 3px solid var(--t);
+  display: grid;
+  gap: 4px;
+}
+.studioOverview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  padding-bottom: 12px;
+}
+.studioOverview button {
+  width: 100%;
+  display: block;
+  text-align: left;
+  padding: 0;
+}
+.studioOverview small {
+  display: block;
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+.studioOverview .scene {
+  border: 1px solid #dce5eb;
+  pointer-events: none;
+  box-shadow: 0 2px 5px #22446210;
+}
+.studioOverview button:hover .scene {
+  border-color: var(--t);
+}
+.pageCue {
+  margin-top: 10px;
+  border-top: 1px solid var(--line);
+  padding: 8px 0;
+  font-size: 13px;
+  color: var(--muted);
+  white-space: pre-wrap;
+}
+.pageCue summary {
+  color: var(--t-dark);
+  cursor: pointer;
+  font-weight: 600;
+}
+@media (max-height: 720px) and (min-width: 851px) {
+  .studioDetail {
+    top: 0;
+    max-height: 74vh;
+    overflow: auto;
+    padding-right: 6px;
+  }
+}
+@media (max-width: 850px), (pointer: coarse) and (max-height: 560px) {
+  .studioDetail {
+    position: static;
+  }
+  .studioOverview {
+    max-height: 48vh;
+    overflow: auto;
+    gap: 10px;
+  }
+  .catalogTools {
+    padding: 12px;
+  }
+  .studioSearch {
+    gap: 5px;
+  }
+  .studioSearch select {
+    max-width: 108px;
+  }
+  .studioSearch input {
+    font-size: 14px;
+  }
+}
+
+#modal:has(.composeDeck) {
+  width: min(95vw, 760px);
+}
+#modal:has(.composeReview) {
+  width: min(95vw, 1010px);
+}
+.composeFields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+.composeFields .field {
+  min-width: 0;
+}
+.composeCover {
+  width: min(100%, 360px);
+  margin-inline: auto;
+  border: 1px solid var(--line);
+}
+.composeCover .scene,
+.composeRow .scene {
+  pointer-events: none;
+}
+.composeReview {
+  display: grid;
+  gap: 16px;
+}
+.composeRow {
+  display: grid;
+  grid-template-columns: minmax(0, 44%) minmax(0, 1fr);
+  gap: 18px;
+  align-items: center;
+  padding: 0 0 14px;
+  border-bottom: 1px solid var(--line);
+}
+.composeRow .scene {
+  border: 1px solid var(--line);
+  box-shadow: 0 3px 10px #1739530f;
+}
+.composeNotes {
+  overflow-wrap: anywhere;
+}
+.composeNotes small {
+  display: block;
+  margin: 5px 0;
+}
+.composeNotes p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 5px 0;
+}
+.composeNotes summary {
+  font-weight: 600;
+  color: var(--t-dark);
+  cursor: pointer;
+}
+@media (max-width: 620px) {
+  .composeFields,
+  .composeRow {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .composeCover {
+    max-width: 270px;
+  }
+}

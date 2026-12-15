@@ -1,5 +1,29 @@
 // Map the embedded photo name to its source in the slide notes.
 const deckCredits = {
+  rounds:
+    '配图　医护人员记录信息　PIXNIO · CC0\nhttps://pixnio.com/science/medical-science/doctor-healt-care-hospital-medical-care-medicine-ambulance-stethoscope',
+  surgery:
+    '配图　手术室团队与无影灯　PIXNIO · CC0\nhttps://pixnio.com/science/medical-science/surgery-doctor-medicine-operation',
+  monitor:
+    '配图　重症护理模拟教学中的监护屏　Ricardo Reyes-Guevara, Walter Reed National Military Medical Center（DVIDS · Public Domain）\nhttps://www.dvidshub.net/image/9678495/walter-reed-launches-first-navy-wide-critical-care-nursing-course\nThe appearance of U.S. Department of War (DoW) visual information does not imply or constitute DoW endorsement.',
+  writing:
+    '配图　桌前书写笔记　PIXNIO · CC0\nhttps://pixnio.com/miscellaneous/desk-notebook-pen-working-writing-notes-idea-student-workplace',
+  family:
+    '配图　亲子牵手　Marko Milivojevic（PIXNIO · CC0）\nhttps://pixnio.com/media/holding-hands-hands-motherhood-finger-mother',
+  lab:
+    '配图　实验室工作特写　PIXNIO · CC0\nhttps://pixnio.com/science/medical-science/hospital-medicine-healthcare-surgery-gloves-surgeon',
+  team:
+    '配图　会议室中的讨论　Marko Milivojevic（PIXNIO · CC0）\nhttps://pixnio.com/media/business-city-businessperson-conference-office-contemporary',
+  newborn:
+    '配图　手掌托住新生儿双脚　PIXNIO · CC0\nhttps://pixnio.com/people/hand-foot-skin-baby-woman-child-hand-newborn',
+  hygiene:
+    '配图　洗手池前清洁双手　Kelly Thomas, USCDCP（PIXNIO · CC0）\nhttps://pixnio.com/people/washing-hands-with-soap-and-water-or-an-alcohol-scrub',
+  medication:
+    '配图　药瓶与片剂　stevepb（PIXNIO · CC0）\nhttps://pixnio.com/science/medical-science/medicines-drugs/bottle-medicine-pharmacy-health-vitamin-health-care',
+  assessment:
+    '配图　足部检查　Marko Milivojevic（PIXNIO · CC0）\nhttps://pixnio.com/media/foot-massage-physician-barefoot-physical-exam',
+  heart:
+    '配图　心电图纸与心形装饰　Bicanski（PIXNIO · CC0）\nhttps://pixnio.com/media/blood-analysis-blood-pressure-cardiology-drugs-electrocardiogram',
   scope:
     '配图　听诊器与笔记本　DarkoStojanovic（PIXNIO · CC0）\nhttps://pixnio.com/science/medical-science/stethoscope-instrument-hospital-medicine-healthcare-health-device-clinic',
   stethoscope:

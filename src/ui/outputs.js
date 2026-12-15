@@ -62,14 +62,21 @@ async function docFile(title, text) {
   );
   const relationships = [];
   function para(s, size, color, bold) {
-    const run = (value, link) => `<w:r><w:rPr><w:rFonts w:ascii="Calibri" w:eastAsia="微软雅黑"/>${bold ? '<w:b/>' : ''}<w:color w:val="${link ? '087D72' : color}"/><w:sz w:val="${size}"/>${link ? '<w:u w:val="single"/>' : ''}</w:rPr><w:t xml:space="preserve">${safe(value)}</w:t></w:r>`;
-    const parts = s.split(/(https:\/\/(?:doi\.org|pubmed\.ncbi\.nlm\.nih\.gov|pmc\.ncbi\.nlm\.nih\.gov|europepmc\.org|openalex\.org|journals\.plos\.org|www\.cdc\.gov|(?:www|kns)\.cnki\.net|(?:www|qikan)\.cqvip\.com|(?:www|rs)\.yiigle\.com|(?:www|s|d)\.wanfangdata\.com\.cn)\/[^\s<>"'。，；]+)/gi);
-    const content = parts.map((value, i) => {
-      if (i % 2 === 0) return run(value);
-      const id = 'ref' + (relationships.length + 1);
-      relationships.push(`<Relationship Id="${id}" Type="${o}officeDocument/2006/relationships/hyperlink" Target="${safe(value)}" TargetMode="External"/>`);
-      return `<w:hyperlink r:id="${id}">${run(value, true)}</w:hyperlink>`;
-    }).join('');
+    const run = (value, link) =>
+      `<w:r><w:rPr><w:rFonts w:ascii="Calibri" w:eastAsia="微软雅黑"/>${bold ? '<w:b/>' : ''}<w:color w:val="${link ? '087D72' : color}"/><w:sz w:val="${size}"/>${link ? '<w:u w:val="single"/>' : ''}</w:rPr><w:t xml:space="preserve">${safe(value)}</w:t></w:r>`;
+    const parts = s.split(
+      /(https:\/\/(?:doi\.org|pubmed\.ncbi\.nlm\.nih\.gov|pmc\.ncbi\.nlm\.nih\.gov|europepmc\.org|openalex\.org|journals\.plos\.org|www\.cdc\.gov|(?:www|kns)\.cnki\.net|(?:www|qikan)\.cqvip\.com|(?:www|rs)\.yiigle\.com|(?:www|s|d)\.wanfangdata\.com\.cn)\/[^\s<>"'。，；]+)/gi,
+    );
+    const content = parts
+      .map((value, i) => {
+        if (i % 2 === 0) return run(value);
+        const id = 'ref' + (relationships.length + 1);
+        relationships.push(
+          `<Relationship Id="${id}" Type="${o}officeDocument/2006/relationships/hyperlink" Target="${safe(value)}" TargetMode="External"/>`,
+        );
+        return `<w:hyperlink r:id="${id}">${run(value, true)}</w:hyperlink>`;
+      })
+      .join('');
     return `<w:p><w:pPr><w:spacing w:before="${bold ? 160 : 0}" w:after="100" w:line="380" w:lineRule="auto"/></w:pPr>${content}</w:p>`;
   }
   zip.file(
@@ -88,8 +95,11 @@ async function docFile(title, text) {
           .join('')
       }<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1200" w:bottom="1200" w:left="1350" w:right="1350" w:header="600" w:footer="600" w:gutter="0"/></w:sectPr></w:body></w:document>`,
   );
-  if (relationships.length) zip.file('word/_rels/document.xml.rels',
-    x + `<Relationships xmlns="${o}package/2006/relationships">${relationships.join('')}</Relationships>`);
+  if (relationships.length)
+    zip.file(
+      'word/_rels/document.xml.rels',
+      x + `<Relationships xmlns="${o}package/2006/relationships">${relationships.join('')}</Relationships>`,
+    );
   return zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
 }
 const word = async (name, text) => sendBlob(name.slice(0, 70) + '.docx', await docFile(name, text));
@@ -162,25 +172,40 @@ function draftRecords() {
   const rows = [];
   let room = 60000;
   for (const x of included()) {
-    const urls = typeof paperLinks === 'function' ? paperLinks(x).map((link) => link.url).join('') : '';
-    room -= citation(x, p.style).length + x.title.length + urls.length +
-      Math.min(950, paperNote(x).length) + summaryExtract(x).length + 240;
+    const urls =
+      typeof paperLinks === 'function'
+        ? paperLinks(x)
+            .map((link) => link.url)
+            .join('')
+        : '';
+    room -=
+      citation(x, p.style).length +
+      x.title.length +
+      urls.length +
+      Math.min(950, paperNote(x).length) +
+      summaryExtract(x).length +
+      240;
     if (room < 0 && rows.length) break;
     rows.push(x);
   }
   return rows;
 }
 function refs(links = false) {
-  const all = included(), records = links ? draftRecords() : all;
+  const all = included(),
+    records = links ? draftRecords() : all;
   if (!all.length)
     return '尚无人工纳入的文献。待筛选题录尚未作为本稿依据，回源核对后可在“文献与证据”纳入并更新文稿。';
   const lines = records.map((x, i) => {
-    const urls = links && typeof paperLinks === 'function'
-      ? paperLinks(x).map(({ label, url }) => label + '　' + url) : [];
+    const urls =
+      links && typeof paperLinks === 'function'
+        ? paperLinks(x).map(({ label, url }) => label + '　' + url)
+        : [];
     return [`[${i + 1}] ${citation(x, p.style)}　（${x.verified || '待核验'}）`, ...urls].join('\n');
   });
   if (records.length < all.length)
-    lines.push(`本稿节选前 ${records.length} 条。全部 ${all.length} 条纳入记录见项目证据表，不能将节选视为完整综述。`);
+    lines.push(
+      `本稿节选前 ${records.length} 条。全部 ${all.length} 条纳入记录见项目证据表，不能将节选视为完整综述。`,
+    );
   return lines.join('\n');
 }
 function draftExcerpt(text, limit) {
@@ -190,10 +215,15 @@ function draftExcerpt(text, limit) {
 }
 function paperNote(x) {
   if (!x.fields?.some(Boolean)) return x.fields?.length ? '' : x.notes || '';
-  return x.fields.map((value, i) => value && extractKeys[i] + '　' + value).filter(Boolean).join('\n');
+  return x.fields
+    .map((value, i) => value && extractKeys[i] + '　' + value)
+    .filter(Boolean)
+    .join('\n');
 }
 function summaryExtract(x) {
-  const raw = String(x.summary || x.abstract || '').replace(/\s+/g, ' ').trim();
+  const raw = String(x.summary || x.abstract || '')
+    .replace(/\s+/g, ' ')
+    .trim();
   if (!raw) return '';
   // Select source sentences, preserving negation and original units. Never infer an outcome from a title.
   const sentences = raw.split(/(?<=[。！？])|(?<=[.!?])\s+(?=[A-Z])/u).filter(Boolean);
@@ -205,20 +235,25 @@ function evidence(expanded = false) {
   const records = expanded ? draftRecords() : included();
   if (!records.length)
     return `目前还没有可以引用的纳入记录。围绕“${p.topic}”的比较方向属于拟研究的问题，不能据此判断效果或声称没有相关研究。`;
-  return records.map((x, i) => {
-    const note = paperNote(x), summary = summaryExtract(x);
-    const title = `[${i + 1}] ${x.title}`;
-    if (/retract|correction|erratum|撤稿|勘误/i.test([x.kind, x.title].join(' ')))
-      return title + '\n题录含撤稿或更正提示，暂不提取结论，须核查出版方说明。';
-    if (!note && !summary) return title + '\n当前只有题录，未获得可解释研究结果的摘要或全文笔记。';
-    if (!expanded) return title + '\n' + draftExcerpt(note || summary, 180);
-    return [
-      title,
-      note && '项目笔记　' + draftExcerpt(note, 950),
-      summary && '摘要原句节选　' + summary,
-      !note && '当前仅依据摘要定位内容，研究设计、效应值与原文页码尚未独立核实。',
-    ].filter(Boolean).join('\n');
-  }).join(expanded ? '\n\n' : '\n');
+  return records
+    .map((x, i) => {
+      const note = paperNote(x),
+        summary = summaryExtract(x);
+      const title = `[${i + 1}] ${x.title}`;
+      if (/retract|correction|erratum|撤稿|勘误/i.test([x.kind, x.title].join(' ')))
+        return title + '\n题录含撤稿或更正提示，暂不提取结论，须核查出版方说明。';
+      if (!note && !summary) return title + '\n当前只有题录，未获得可解释研究结果的摘要或全文笔记。';
+      if (!expanded) return title + '\n' + draftExcerpt(note || summary, 180);
+      return [
+        title,
+        note && '项目笔记　' + draftExcerpt(note, 950),
+        summary && '摘要原句节选　' + summary,
+        !note && '当前仅依据摘要定位内容，研究设计、效应值与原文页码尚未独立核实。',
+      ]
+        .filter(Boolean)
+        .join('\n');
+    })
+    .join(expanded ? '\n\n' : '\n');
 }
 const resultSummary = () => p.analysis || '待完成数据核查和分析，尚无可报告的结果。';
 function questionText() {
@@ -230,25 +265,34 @@ function questionText() {
 function topicDesign() {
   if (typeof buddyItems === 'undefined') return '';
   const topic = normalize(p.topic);
-  const sameDept = buddyItems.find((item) => item.category === '选题库' && item.title.split(' · ')[0] === p.dept);
-  const rows = sameDept?.lines.slice(0, 10).map((line) => {
-    const [title, ...body] = line.split('\n');
-    return { title: title.replace(/^\d+[.、]\s*/, ''), body: body.join('\n') };
-  }) || [];
-  const match = rows.find((r) => topic === normalize(r.title)) ||
+  const sameDept = buddyItems.find(
+    (item) => item.category === '选题库' && item.title.split(' · ')[0] === p.dept,
+  );
+  const rows =
+    sameDept?.lines.slice(0, 10).map((line) => {
+      const [title, ...body] = line.split('\n');
+      return { title: title.replace(/^\d+[.、]\s*/, ''), body: body.join('\n') };
+    }) || [];
+  const match =
+    rows.find((r) => topic === normalize(r.title)) ||
     rows.find((r) => topic.includes(normalize(r.title))) ||
     rows.find((r) => /跌倒/.test(topic) && /跌倒/.test(r.title));
-  return match?.body ? `设计思路参考《${match.title}》　${match.body}\n该思路来自本地教学选题库，尚未在项目中实施，不作为文献或研究结果。` : '';
+  return match?.body
+    ? `设计思路参考《${match.title}》　${match.body}\n该思路来自本地教学选题库，尚未在项目中实施，不作为文献或研究结果。`
+    : '';
 }
 function searchText() {
   const [cn, en] = strategy(p.topic);
   const log = (p.searches || []).slice(0, 6).map((line) => draftExcerpt(line, 350));
-  const n = included().length, excluded = p.papers.filter((x) => x.status === '排除').length;
+  const n = included().length,
+    excluded = p.papers.filter((x) => x.status === '排除').length;
   return [
     `拟定检索方案　中文主题组合“${cn}”。PubMed 起始检索式为 ${en}。以上为拟用表达式，需核对主题词及同义词后再运行。`,
     `筛选范围限定为能够说明“${p.topic}”的研究场景、研究对象或测量方式的报告。先按 DOI、PMID 和题名核对重复题录，再阅读原文，识别同一研究的多篇报告，单独记录排除理由。`,
     `当前项目保存 ${p.papers.length} 条题录，人工纳入 ${n} 条、排除 ${excluded} 条、待筛选 ${p.papers.length - n - excluded} 条。这里统计的是项目题录，不能当作数据库命中数或独立研究数。`,
-    log.length ? '最近的检索和导入记录\n' + log.join('\n') : '项目中没有留存实际检索日志，检索日期、时间范围及数据库覆盖程度尚待确认。',
+    log.length
+      ? '最近的检索和导入记录\n' + log.join('\n')
+      : '项目中没有留存实际检索日志，检索日期、时间范围及数据库覆盖程度尚待确认。',
   ].join('\n');
 }
 function paperDraft(review) {
@@ -270,20 +314,26 @@ function paperDraft(review) {
     scope
       ? `拟按研究设计和护理场景建立证据矩阵，对每篇研究分别记录对象、比较条件、${outcome}的定义、观察时点和偏倚来源。相同队列的多次报告按研究关联。结局定义不一致时保留原单位，分组叙述。`
       : `本项目拟采用${design}。${method}将“${outcome}”作为主要观察内容，分别登记符合条件、完成测量及缺失的数量与原因，区分未观察、未记录和确无事件。`,
-    !scope && (p.chosen === 2
-      ? '基线期与实施期采用相同纳入标准和分母口径，按时间顺序呈现变化。同时检查人员配置、记录频次与同期项目，另行记录新增操作负担。'
-      : '按实际采集时点区分暴露与结局，比较各组的基础差异。分析前界定可能的混杂因素，报告效应估计和不确定性。同期测量的关联不能证明因果方向。'),
+    !scope &&
+      (p.chosen === 2
+        ? '基线期与实施期采用相同纳入标准和分母口径，按时间顺序呈现变化。同时检查人员配置、记录频次与同期项目，另行记录新增操作负担。'
+        : '按实际采集时点区分暴露与结局，比较各组的基础差异。分析前界定可能的混杂因素，报告效应估计和不确定性。同期测量的关联不能证明因果方向。'),
     topicDesign(),
-    !scope && (p.size
-      ? `样本量初估　${p.size.result}\n估算依据　${p.size.basis || '尚未提供参数来源'}。这是设计阶段的估算，不是实际纳入人数。`
-      : '当前没有可核实的样本量计算依据。拟结合主要结局、预期差异、变异程度及可取得的观察数量判断设计可行性。'),
-    !scope && '涉及个体资料的采集和使用须先确认授权、伦理审查与退出安排。此稿未将计划中的程序写作已经完成的审批。',
+    !scope &&
+      (p.size
+        ? `样本量初估　${p.size.result}\n估算依据　${p.size.basis || '尚未提供参数来源'}。这是设计阶段的估算，不是实际纳入人数。`
+        : '当前没有可核实的样本量计算依据。拟结合主要结局、预期差异、变异程度及可取得的观察数量判断设计可行性。'),
+    !scope &&
+      '涉及个体资料的采集和使用须先确认授权、伦理审查与退出安排。此稿未将计划中的程序写作已经完成的审批。',
     '四、纳入文献与证据要点',
     evidence(true),
     '五、结果与解释边界',
-    scope && `当前纳入的题录中，${included().filter((x) => x.summary || x.abstract).length} 条含摘要，${included().filter((x) => paperNote(x)).length} 条含项目笔记。摘要与笔记可能来自同一条记录，不能重复计作独立证据。`,
-    p.analysis ? '项目另存的统计摘要（来源与适用性须单独核对）\n' + p.analysis :
-      !scope && '尚未保存项目统计摘要。本稿未报告实际样本数、组间差异或显著性，不能用样本量初估、预期方向或其他论文的结果替代本项目数据。',
+    scope &&
+      `当前纳入的题录中，${included().filter((x) => x.summary || x.abstract).length} 条含摘要，${included().filter((x) => paperNote(x)).length} 条含项目笔记。摘要与笔记可能来自同一条记录，不能重复计作独立证据。`,
+    p.analysis
+      ? '项目另存的统计摘要（来源与适用性须单独核对）\n' + p.analysis
+      : !scope &&
+        '尚未保存项目统计摘要。本稿未报告实际样本数、组间差异或显著性，不能用样本量初估、预期方向或其他论文的结果替代本项目数据。',
     `判断“${p.topic}”能否推广到${p.dept}时，需要逐项对照研究对象、实施条件和随访时长。仅有题名匹配或摘要片段，无法确认全文质量，也不能据此直接提出临床建议。`,
     '六、参考记录',
     refs(true),
@@ -379,11 +429,7 @@ const kits = [
 let kitIndex = 0,
   docIndex = 0;
 pages.tools = () =>
-  title(
-    '成果工具箱',
-    '从同一课题复用已保存的问题、证据和统计摘要。',
-    goBtn('品管圈', 'qc', 'chart-column'),
-  ) +
+  title('成果工具箱', '从同一课题复用已保存的问题、证据和统计摘要。', goBtn('品管圈', 'qc', 'chart-column')) +
   `<div class="trio">${kits.map(([s, k, i, fields], n) => `<button class="task" ${act('kit', n)}>${badge(i, n)}<span class="corner">${icon('arrow-up-right')}</span><h3>${s}</h3><span class="muted">${k} · ${fields.split('|').length} 项</span></button>`).join('')}</div>`;
 actions.kit = (n) => {
   kitIndex = +n;
@@ -395,8 +441,10 @@ const docKey = () => (page === 'kit' ? 'k' + kitIndex : ['paper', 'review'][docI
 // Each field starts with wording based on this project. The separate worked example
 // below never enters p.docs, its version history or a project export.
 function kitParagraphs() {
-  const t = '“' + p.topic + '”', group = p.pico[0] || p.dept + '涉及的服务对象',
-    goal = p.pico[3] || p.topic + '的评价指标', q = questionText();
+  const t = '“' + p.topic + '”',
+    group = p.pico[0] || p.dept + '涉及的服务对象',
+    goal = p.pico[3] || p.topic + '的评价指标',
+    q = questionText();
   const sources = included().length
     ? `项目已纳入 ${included().length} 条题录，出处见文末参考记录。引用前还需逐条核实原文、适用范围和授权。`
     : '项目尚未纳入可引用的文献，目前仅形成工作设想，未作有效性判断。';
@@ -515,8 +563,9 @@ function makeDraft() {
   if (page !== 'kit') return paperDraft(docIndex);
   const [, name, , items] = kits[kitIndex];
   const defaults = kitParagraphs();
-  const sections = items.split('|').map((s, i) =>
-    `## ${i + 1}　${s}\n${p.drafts[kitIndex]?.[i]?.trim() || defaults[i]}`);
+  const sections = items
+    .split('|')
+    .map((s, i) => `## ${i + 1}　${s}\n${p.drafts[kitIndex]?.[i]?.trim() || defaults[i]}`);
   return [
     `# ${p.topic} · ${name}`,
     `${p.dept}　${p.purpose}　${p.term}。未填写的部分按项目拟写，须对照实际材料核实。`,
@@ -525,34 +574,49 @@ function makeDraft() {
     p.pico.some(Boolean) && '## 已保存的研究问题\n' + brief(),
     p.analysis && '## 项目统计摘要（单独核验来源）\n' + p.analysis,
     included().length && '## 参考记录\n' + refs(true),
-  ].filter(Boolean).join('\n\n');
+  ]
+    .filter(Boolean)
+    .join('\n\n');
 }
 function kitExample() {
   if (typeof buddyItems === 'undefined') return '';
   const source = buddyItems.find((x) => x.id === 'nb' + String(13 + kitIndex).padStart(3, '0'));
   if (!source || source.lines.some((s) => !s.includes('\n') || /_{3,}/.test(s))) return '';
-  return '独立教学范文 · 本例使用另一个模拟情境，不得作为本人经历、研究结果或获批材料。\n\n' + source.lines.join('\n\n');
+  return (
+    '独立教学范文 · 本例使用另一个模拟情境，不得作为本人经历、研究结果或获批材料。\n\n' +
+    source.lines.join('\n\n')
+  );
 }
-actions.previewKitExample = () => modal(
-  '教学范文 · ' + kits[kitIndex][1],
-  `<div class="text">${esc(kitExample())}</div>`,
-  primary('下载范文 Word', 'downloadKitExample', '', 'download'),
-);
+actions.previewKitExample = () =>
+  modal(
+    '教学范文 · ' + kits[kitIndex][1],
+    `<div class="text">${esc(kitExample())}</div>`,
+    primary('下载范文 Word', 'downloadKitExample', '', 'download'),
+  );
 actions.downloadKitExample = () => word('教学范文 · ' + kits[kitIndex][1], kitExample());
 function editor() {
-  const isKit = page === 'kit', items = kits[kitIndex][3].split('|');
+  const isKit = page === 'kit',
+    items = kits[kitIndex][3].split('|');
   const example = isKit ? kitExample() : '';
-  const controls = isKit ?
-    `<section class="card stack">${example ? `<div class="between wrap"><div><h3>独立教学范文</h3><small>另一个模拟案例，仅供写作参考，不会并入项目导出。</small></div><div class="row wrap">${btn('阅读完整范文', 'previewKitExample', '', 'book-open', 'soft')}${btn('下载范文 Word', 'downloadKitExample', '', 'download')}</div></div>` : ''}
+  const controls = isKit
+    ? `<section class="card stack">${example ? `<div class="between wrap"><div><h3>独立教学范文</h3><small>另一个模拟案例，仅供写作参考，不会并入项目导出。</small></div><div class="row wrap">${btn('阅读完整范文', 'previewKitExample', '', 'book-open', 'soft')}${btn('下载范文 Word', 'downloadKitExample', '', 'download')}</div></div>` : ''}
       <details><summary>补充我的项目材料 · <span id="missingFields">${items.filter((_, i) => !p.drafts[kitIndex]?.[i]).length} 项可补充</span></summary>
-      ${note(kits[kitIndex][4])}<div class="duo">${items.map((s, i) => field(s,
-        area('kit' + i, p.drafts[kitIndex]?.[i] || '', '留空时保留项目拟稿，填写后点更新文稿', 2))).join('')}</div></details>
-      <div class="between wrap"><small>填写内容会替换相应段落，更新前自动保存现稿。</small>${primary('按填写内容更新文稿', 'generate', '', 'refresh-cw')}</div></section>` :
-    `<div class="between wrap"><div class="pillset">${['论文初稿', '综述初稿'].map((k, i) => btn(k, 'docTab', i, '', 'chip ' + (i === docIndex ? 'active' : ''))).join('')}</div>
+      ${note(kits[kitIndex][4])}<div class="duo">${items
+        .map((s, i) =>
+          field(s, area('kit' + i, p.drafts[kitIndex]?.[i] || '', '留空时保留项目拟稿，填写后点更新文稿', 2)),
+        )
+        .join('')}</div></details>
+      <div class="between wrap"><small>填写内容会替换相应段落，更新前自动保存现稿。</small>${primary('按填写内容更新文稿', 'generate', '', 'refresh-cw')}</div></section>`
+    : `<div class="between wrap"><div class="pillset">${['论文初稿', '综述初稿'].map((k, i) => btn(k, 'docTab', i, '', 'chip ' + (i === docIndex ? 'active' : ''))).join('')}</div>
       <div class="row wrap">${sel('refstyle', ['GB', 'APA'], p.style, 'compact')}${btn('从项目更新', 'generate', '', 'refresh-cw')}</div></div>`;
   const current = p.docs[docKey()];
-  return `<div class="stack narrow">${title(docName(), p.topic,
-    btn('历史版本', 'versions', '', 'history') + btn('保存草稿', 'saveDoc', '', 'save') + primary('导出 Word', 'docExport', '', 'download'))}
+  return `<div class="stack narrow">${title(
+    docName(),
+    p.topic,
+    btn('历史版本', 'versions', '', 'history') +
+      btn('保存草稿', 'saveDoc', '', 'save') +
+      primary('导出 Word', 'docExport', '', 'download'),
+  )}
     ${controls}
     <section class="card stack"><div class="between wrap"><div class="row wrap">${tag(current ? '已保存的草稿' : '根据项目拟写', 'green')}
     <small>${current ? '已保留上次内容。可点更新生成新版，原稿保留在历史版本。' : '请核对原始资料、来源及适用范围。'}</small></div>
@@ -574,7 +638,8 @@ function draftSnapshot(key, text) {
   p.versions = p.versions.slice(0, 35);
 }
 function storeDraft() {
-  const s = validate(val('draft')), key = docKey();
+  const s = validate(val('draft')),
+    key = docKey();
   if (!s) throw Error('文稿为空');
   recordFields();
   if (p.docs[key] && !p.versions.some((x) => x.key === key && x.text === p.docs[key]))
@@ -639,10 +704,7 @@ actions.textCheck = () => {
       `${n} 处待补提示，${included().filter((x) => x.verified !== '题名匹配').length} 篇纳入文献尚未通过题名核验。`,
       !!n,
     ) +
-      note(
-        sensitive(v) ? '疑似包含个人信息，请删除。' : '未发现常见身份标记，仍需人工核查。',
-        sensitive(v),
-      ) +
+      note(sensitive(v) ? '疑似包含个人信息，请删除。' : '未发现常见身份标记，仍需人工核查。', sensitive(v)) +
       note(
         /根治|保证治愈|百分百|最有效|100%有效|绝对安全/.test(v)
           ? '存在绝对化表述，请删除或改写并补充证据。'
@@ -677,9 +739,7 @@ function newSlides() {
     ['现有证据', evidence(), '回到原文，比较研究条件和适用范围。'],
     [
       '研究方法',
-      candidates(p)[p.chosen].slice(1).join('\n') +
-        '\n' +
-        (p.size?.result || '补充样本、测量时间与分析方法。'),
+      candidates(p)[p.chosen].slice(1).join('\n') + '\n' + (p.size?.result || '补充样本、测量时间与分析方法。'),
       '说明数据来源、伦理与质量控制。',
     ],
     ['结果与观察', resultSummary(), '逐项解释分母、效应大小和不确定性。'],
@@ -716,8 +776,7 @@ const layoutHelp = {
   compare: '首行是左右列标题。以下 2 至 4 行逐项对读，用竖线分隔。',
   timeline: '填写 3 至 5 行「时间节点 | 说明」。',
   table: '第一行是表头。用竖线或制表符分隔 2 至 4 列，含表头最多 6 行。',
-  chart:
-    '首列为项目名，其后填一到两列非负数。可加表头「项目 | 改进前 | 改进后」自定义图例。支持 2 至 6 组。',
+  chart: '首列为项目名，其后填一到两列非负数。可加表头「项目 | 改进前 | 改进后」自定义图例。支持 2 至 6 组。',
   gantt: '填写 4 至 6 行「工作 | 开始周 | 持续周数 | 负责角色」。计划期为八周。',
   fishbone: '填写 4 或 6 行「类别 | 待核原因一 | 待核原因二」，每项原因不超过 13 字。',
   contents: '每行填写「章节名 | 简介」，共四章。使用目录跳转到对应章节。',
@@ -725,7 +784,20 @@ const layoutHelp = {
   closing: '修改致谢语和邀请讨论的内容。',
   cover: '第一行填写汇报人或科室，第二行填写日期。请确保照片已获授权，且不含患者资料。',
 };
-const coverOptions = ['院景蓝白', '纪实通栏', '学术留白', '全景深色', '横幅拼图', '双栏图文'];
+const coverOptions = [
+  '院景蓝白',
+  '纪实通栏',
+  '学术留白',
+  '全景深色',
+  '横幅拼图',
+  '双栏图文',
+  '蓝天院景',
+  '临床斜切',
+  '蓝金年报',
+  '纪实留白',
+  '圆窗人文',
+  '学术画幅',
+];
 function deckHelp(s) {
   const kind = slideNo === 0 ? 'cover' : s.kind || 'text';
   return (deckFits(kind, splitDeckRows(s.b)) ? '' : '内容格式不符，已完整保留为文字。') + layoutHelp[kind];
@@ -752,7 +824,30 @@ pages.ppt = () => {
         ) +
         btn('换封面照片', 'coverPhoto', '', 'image', 'chip') +
         (p.coverPhoto ? btn('恢复配图', 'resetCover', '', 'undo-2', 'chip') : '')
-      : sel('pageKind', Object.entries(layoutOptions), kind, 'compact');
+      : sel('pageKind', Object.entries(layoutOptions), kind, 'compact') +
+        '<span id="chartPicker"' +
+        (kind === 'chart' ? '' : ' hidden') +
+        '>' +
+        sel(
+          'chartStyle',
+          [
+            ['column', '柱形图'],
+            ['bar', '条形图'],
+          ],
+          s.chartStyle || chartDefault(p),
+          'compact',
+        ) +
+        '</span>' +
+        '<span id="photoPicker"' +
+        (slideScene(s, slideNo, p.slides.length, p).some((o) => o.type === 'image') ? '' : ' hidden') +
+        '>' +
+        sel(
+          'pagePhoto',
+          [['', '配图 · 随模板'], ...Object.entries(deckCredits).map(([id, c]) => [id, c.split('　')[1]])],
+          s.photo || '',
+          'compact',
+        ) +
+        '</span>';
   return (
     title(
       '汇报 PPT',
@@ -805,6 +900,7 @@ function readSlide() {
     b: val('sb'),
     n: val('sn'),
     kind: slideNo === 0 ? 'cover' : val('pageKind') || 'text',
+    ...(slideNo ? { photo: val('pagePhoto'), chartStyle: val('chartStyle') } : {}),
   };
 }
 function saveSlide() {
@@ -826,7 +922,16 @@ function saveSlide() {
   p.theme = +val('theme');
   persist('保存演示文稿', true);
 }
-inputs.st = inputs.sb = changes.pageKind = () => editorPreview();
+inputs.st =
+  inputs.sb =
+  changes.pageKind =
+  changes.pagePhoto =
+  changes.chartStyle =
+    () => {
+      editorPreview();
+      if ($('chartPicker')) $('chartPicker').hidden = val('pageKind') !== 'chart';
+      if ($('photoPicker')) $('photoPicker').hidden = !$('liveDeck').querySelector('img');
+    };
 changes.theme = changes.coverMode = () => {
   saveSlide();
   render();
@@ -874,22 +979,17 @@ actions.delSlide = () =>
     true,
   );
 actions.regen = () =>
-  ask(
-    '根据当前项目重新生成',
-    note('将替换演示文稿中的编辑内容，已导出的文件不受影响。', true),
-    '替换',
-    () => {
-      p.slides = newSlides();
-      delete p.layout;
-      delete p.deckName;
-      delete p.variant;
-      delete p.photo;
-      delete p.coverMode;
-      slideNo = 0;
-      persist('更新演示文稿', true);
-      render();
-    },
-  );
+  ask('根据当前项目重新生成', note('将替换演示文稿中的编辑内容，已导出的文件不受影响。', true), '替换', () => {
+    p.slides = newSlides();
+    delete p.layout;
+    delete p.deckName;
+    delete p.variant;
+    delete p.photo;
+    delete p.coverMode;
+    slideNo = 0;
+    persist('更新演示文稿', true);
+    render();
+  });
 function chunks(s) {
   if (s.length <= 200 && s.split('\n').length <= 7) return [s];
   let lines = s.split('\n').flatMap((line) => line.match(/.{1,40}/gu) || ['']),
@@ -897,22 +997,22 @@ function chunks(s) {
   while (lines.length) parts.push(lines.splice(0, 7).join('\n'));
   return parts;
 }
-async function slidesFile() {
+async function slidesFile(source = p) {
   if (window.nurseWeb) await window.nurseWeb.presentation();
   let ppt = new PptxGenJS();
   ppt.layout = 'LAYOUT_WIDE';
   ppt.author = 'NurseSeed';
   ppt.subject = marking;
-  ppt.title = p.topic;
+  ppt.title = source.topic;
   ppt.company = 'NurseSeed';
   ppt.theme = { headFontFace: 'Microsoft YaHei', bodyFontFace: 'Microsoft YaHei', lang: 'zh-CN' };
-  const expanded = p.slides.flatMap((s, i) => {
+  const expanded = source.slides.flatMap((s, i) => {
     const kind = s.kind || 'text';
     const pages =
       kind !== 'text' && deckFits(kind, splitDeckRows(s.b)) && s.b.length <= 480 ? [s.b] : chunks(s.b);
     return pages.map((b, j) => ({ ...s, t: s.t + (j ? '（续）' : ''), b, kind: j ? 'text' : s.kind }));
   });
-  const design = { ...p, slides: expanded },
+  const design = { ...source, slides: expanded },
     scenes = [];
   for (const [i, s] of expanded.entries()) {
     const slide = ppt.addSlide(),
@@ -920,9 +1020,7 @@ async function slidesFile() {
     scenes.push(items);
     await paintPpt(ppt, slide, items);
     const credits = [
-      ...new Set(
-        items.filter((o) => o.type === 'image' && deckCredits[o.id]).map((o) => deckCredits[o.id]),
-      ),
+      ...new Set(items.filter((o) => o.type === 'image' && deckCredits[o.id]).map((o) => deckCredits[o.id])),
     ];
     slide.addNotes(
       [s.n || '请核实资料来源。', ...(credits.length ? ['', '图片来源', ...credits] : [])].join('\n'),

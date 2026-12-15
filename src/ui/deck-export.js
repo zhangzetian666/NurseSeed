@@ -54,7 +54,7 @@ async function paintPpt(deck, slide, items) {
   for (const [i, o] of items.entries()) {
     const pos = { x: o.x / 96, y: o.y / 96, w: o.w / 96, h: o.h / 96 };
     if (o.type === 'image')
-      slide.addImage({ ...pos, data: await deckImageData(o), altText: '场景示意照片' });
+      slide.addImage({ ...pos, data: await deckImageData(o), objectName: 'NS-' + i, altText: '场景示意照片' });
     else if (o.type === 'chart') paintDeckChart(deck, slide, o, pos);
     else if (o.type === 'table') deckTable(slide, o, pos);
     else if (o.type === 'text')
@@ -140,6 +140,21 @@ function deckWave(o) {
     '</a:lnTo><a:close/></a:path></a:pathLst></a:custGeom>'
   );
 }
+// Crop native pictures and editable fills to the same polygon used in the preview.
+function studioGeometry(o) {
+  if (o.cut === 'round') return '<a:prstGeom prst="ellipse"><a:avLst/></a:prstGeom>';
+  const commands = studioFrames[o.cut]
+    .map(([x, y], i) => {
+      const tag = i ? 'lnTo' : 'moveTo';
+      return '<a:' + tag + '><a:pt x="' + x + '" y="' + y + '"/></a:' + tag + '>';
+    })
+    .join('');
+  return (
+    '<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l="l" t="t" r="r" b="b"/><a:pathLst><a:path w="100" h="100" stroke="0">' +
+    commands +
+    '<a:close/></a:path></a:pathLst></a:custGeom>'
+  );
+}
 async function finalizeDeckLayout(zip, scenes) {
   // PowerPoint needs distinct theme parts for the slide and notes masters.
   const types = '[Content_Types].xml',
@@ -160,9 +175,10 @@ async function finalizeDeckLayout(zip, scenes) {
       xml = await zip.file(name).async('string');
     zip.file(
       name,
-      xml.replace(/<p:sp>.*?<\/p:sp>/gs, (s) => {
+      xml.replace(/<p:(sp|pic)>.*?<\/p:\1>/gs, (s) => {
         const id = s.match(/<p:cNvPr[^>]*\bname="NS-(\d+)"/)?.[1];
         const o = items[id];
+        if (o?.cut) s = s.replace(/<a:prstGeom\b[^>]*(?:\/>|>.*?<\/a:prstGeom>)/s, () => studioGeometry(o));
         if (o?.type === 'gradient') return s.replace(/<a:solidFill>.*?<\/a:solidFill>/s, deckGradient(o));
         if (o?.type === 'wave') return s.replace(/<a:prstGeom\b.*?<\/a:prstGeom>/s, deckWave(o));
         return s;
