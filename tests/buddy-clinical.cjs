@@ -4,7 +4,7 @@ const clinical = require('../nursebuddy/lib/clinical');
 const library = require('../nursebuddy/lib/library');
 const ids = rows => rows.map(x => x.id);
 const types = {
-  concept: ['cc', 24, 4], theory: ['ct', 10, 6], scale: ['cs', 8, 4],
+  concept: ['cc', 32, 4], theory: ['ct', 16, 6], scale: ['cs', 8, 4],
   form: ['cf', 10, 3], journal: ['cj', 6, 2],
 };
 const scales = ['PHQ-9', 'GAD-7', 'PSQI', 'Barthel', 'Braden', 'Morse', 'NRS', 'WHO-5'];
@@ -61,7 +61,7 @@ function references(row) {
       assert.equal(r.label, 'DOI 出版页');
       assert.equal(r.query, doi);
     } else {
-      assert.equal(r.query, '', where);
+      assert.equal(r.query, url.hostname === 'pmc.ncbi.nlm.nih.gov' ? url.pathname.split('/')[2] : '', where);
       if (url.hostname === 'pmc.ncbi.nlm.nih.gov') {
         assert.match(url.pathname, /^\/articles\/PMC\d+\/?$/, where);
         assert.equal(r.label, '开放全文');
@@ -176,7 +176,33 @@ for (const [q, id] of [['phq9', 'cs01'], ['压疮', 'cc05'], ['事件见证', 'c
 }
 assert.deepEqual(library.items([], '', 'PHQ-9', []), []);
 assert.equal(library.items(null, '', 'PHQ-9', [])[0].id, 'cs01');
-assert(library.items(null, '全部', 'PHQ-9', []).every(x => x.id.startsWith('nb')));
+assert.equal(library.items(null, '全部', 'PHQ-9', [])[0].id, 'cs01');
+assert.equal(library.items(null,'全部','',[]).length,library.all.length+cards.length);
+// Every bundled title and every supported source ID/URL must lead back to the
+// original item, regardless of which of the two main search boxes was used.
+let checkedQueries = 0;
+for (const row of library.combined) {
+  const links = row.refs ? clinical.provenance(row).filter(r => r.query).flatMap(r => [r.query, r.url]) : [];
+  for (const q of [row.title, ...links]) {
+    const catalog = ids(library.items(null, '全部', q, []));
+    assert(catalog.includes(row.id), row.id + ' missing from ' + q);
+    assert.deepEqual(ids(library.items(null, null, q, [])), catalog, q);
+    checkedQueries++;
+  }
+}
+console.log('PASS library and home search for', checkedQueries, 'titles, identifiers and links');
+for(const [term,id] of [
+  ['作者：Bandura','ct09'],['Title: Resilience a concept analysis','cc01'],['自我效能感','cc02'],
+  ['压力性损伤 OR 压疮','cc05'],['跌倒 AND Morse','cs06'],['ＰＨＱ－９','cs01'],
+  ['奥瑞姆 自我护理','ct01'],['照顾者负担','cc03'],['PMID: 17474940','cc01'],
+  ['https://doi.org/10.1037%2F0033-295X.84.2.191','cc02']
+]){
+  const hits=library.items(null,'全部',term,[]);
+  assert.equal(hits[0]?.id,id,term);
+  assert.deepEqual(ids(hits),ids(library.items(null,null,term,[])));
+}
+assert.equal(library.items(null,'全部','10.1037/0033-295X.84.2.19',[]).length,0);
+assert.equal(library.items(null,'全部','PMID 1747494',[]).length,0);
 assert.equal(library.items(null, '', '', []).length, 52);
 assert.deepEqual(library.validIds(ids(library.all)), ids(library.all));
 for (const g of library.groups) {

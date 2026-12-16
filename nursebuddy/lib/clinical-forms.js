@@ -1,5 +1,5 @@
 // 单选记录练习。各项初始留空，不计算分数。案例均为虚构，正式记录和处置按所在机构制度执行。
-module.exports = [
+const nursingForms = [
   {
     id: 'cf01', type: 'form', name: '住院跌倒事件复盘', abbr: '跌倒', group: '患者安全',
     intro: '用于现场安全处置和报告后的团队复盘。把亲眼所见、他人转述与待核实的经过分开记录。',
@@ -208,3 +208,4 @@ module.exports = [
     ]
   }
 ]
+if(typeof module!=='undefined')module.exports=nursingForms;

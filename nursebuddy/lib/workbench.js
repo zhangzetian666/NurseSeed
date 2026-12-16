@@ -63,7 +63,8 @@ function clinicalState(x,focus,answers) {
   const contrast=db.byId[x.contrast];
   return {
     current:x,view:'clinical',refs:db.provenance(x),relations:db.neighbors(x),
-    comparison:contrast?db.brief(contrast):null,focus,answers,recorded:answers.filter(Boolean).length,
+    comparison:contrast?Object.assign(db.brief(contrast),{model:contrast.model}):null,
+    focus,answers,recorded:answers.filter(Boolean).length,
   };
 }
 const methods = {

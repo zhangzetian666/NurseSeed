@@ -1,8 +1,11 @@
 // Clinical reading cards, original bibliographies and worked research designs.
-const core = require('./clinical-library');
-const more = require('./clinical-more');
-const scales = require('./clinical-scales');
-const forms = require('./clinical-forms');
+const nursingClinical = (() => {
+const packaged = typeof module !== 'undefined';
+const core = packaged ? require('./clinical-library') : nursingCore;
+const more = packaged ? require('./clinical-more') : nursingMore;
+const scales = packaged ? require('./clinical-scales') : nursingScales;
+const forms = packaged ? require('./clinical-forms') : nursingForms;
+const retrieval = packaged ? require('./retrieval') : nursingSearch;
 const topic = (id, name, abbr, intro, points, title, pmid) => ({
   id, type: 'theory', name, abbr, group: '护理理论', intro,
   sections: points.map((body, i) => ({ title: ['核心构念', '概念辨析', '病区应用示例', '研究变量示例'][i], body })),
@@ -84,7 +87,7 @@ const linked = {
 };
 const records=raw.map((x)=>{
   const n=number(x.id);
-  const m=x.type==='theory' ? models[n] : null;
+  const m=x.framework ? [x.group,x.name,...x.framework,x.contrast,x.related.join(' ')] : x.type==='theory' ? models[n] : null;
   const group=m ? m[0] : x.group;
   const name=m ? m[1] : x.id==='cc01' ? '心理弹性（心理韧性）' : x.name;
   const sections=x.sections.slice();
@@ -99,25 +102,26 @@ const records=raw.map((x)=>{
   if(x.id==='cc01') sections.push({title:'测量工具与操作性定义示例',body:'以出院后适应为例，可预先指定出院前及出院后第 4 周两个测量时点。若选用 Connor–Davidson 心理弹性量表（CD-RISC），须先确认人群适用性、中文版本和使用授权，按对应手册计分。\n分别报告两次得分和配对变化，记录失访及同期支持条件。量表得分只反映选定的测量维度，解释恢复过程还需结合逆境背景和功能变化。'});
   const refs=x.refs.slice();
   if(x.id==='cc01')refs.push({title:'Connor KM, Davidson JR（2003）· Development of a new resilience scale: the Connor-Davidson Resilience Scale (CD-RISC) · PMID 12964174',url:'https://pubmed.ncbi.nlm.nih.gov/12964174/'});
-  const ids=m ? m[6]+' '+m[7] : x.type==='concept' ? related[n] : linked[x.id];
+  const ids=m ? m[6]+' '+m[7] : x.related ? x.related.join(' ') : x.type==='concept' ? related[n] : linked[x.id];
   const links=(ids||'').split(' ').filter(Boolean);
   const row=Object.assign({},x,{name,group,title:name,category:labels[x.type],summary:x.intro,refs,sections,links,
     scene:x.type==='scale'?scaleScene[n]:'',model:m?m.slice(2,5):[],contrast:m?m[6]:'',
-    lines:sections.map(s=>s.title+'\n'+s.body),searchText:[name,x.abbr,group,x.name,x.intro,x.type==='scale'?scaleScene[n]:''].concat(refs.map(r=>r.title+' '+r.url),sections.map(s=>s.title+' '+s.body),(x.fields||[]).map(f=>f.label+' '+f.options.join(' '))).join(' ')});
+    lines:sections.map(s=>s.title+'\n'+s.body),originalName:x.name,searchText:[name,x.abbr,group,x.name,x.intro,x.type==='scale'?scaleScene[n]:''].concat(refs.map(r=>r.title+' '+r.url),sections.map(s=>s.title+' '+s.body),(x.fields||[]).map(f=>f.label+' '+f.options.join(' '))).join(' ')});
   byId[x.id]=row;
   return row;
 });
 function brief(x) {return {id:x.id,name:x.name,abbr:x.abbr,group:x.group,category:x.category,intro:x.intro,type:x.type};}
 function neighbors(x) {return x.links.map(id=>byId[id]).filter(Boolean).map(brief);}
-const normalized=(s)=>String(s).toLowerCase().replace(/[\s·.：，、:（）()\-–]/g,'').replace(/心理弹性|复原力/g,'心理韧性').replace(/同情疲劳|共情疲劳/g,'同情心疲乏').replace(/压疮/g,'压力性损伤');
 function search(type,query,group,mode) {
-  const words=query.trim().split(/\s+/).map(normalized).filter(Boolean);
+  const request = retrieval.parse(query);
   return records.filter(x=>(!type||x.type===type)&&(!group||group==='全部'||x[mode||'group']===group))
     .map(x=>{
-      const head=normalized([x.name,x.abbr,x.group,x.scene].join(' '));
-      const body=normalized(x.searchText);
-      if(!words.every(s=>body.includes(s)))return null;
-      return Object.assign(brief(x),{rank:words.filter(s=>head.includes(s)).length});
+      const hit = retrieval.match(x,request);
+      if(!hit)return null;
+      const row=brief(x);
+      if(hit.excerpt) row.intro=hit.excerpt.slice(0,128);
+      row.rank=hit.rank;
+      return row;
     }).filter(Boolean).sort((a,b)=>b.rank-a.rank);
 }
 function listGroups(type,mode){
@@ -129,9 +133,12 @@ function provenance(x) {
   return x.refs.map((r,index)=>{
     const pmid=r.url.match(/^https:\/\/pubmed\.ncbi\.nlm\.nih\.gov\/(\d+)/i);
     const doi=r.url.match(/^https:\/\/doi\.org\/(.+)/i);
-    const query=pmid?'PMID: '+pmid[1]:doi?doi[1]:'';
+    const pmc=r.url.match(/^https:\/\/pmc\.ncbi\.nlm\.nih\.gov\/articles\/(PMC\d+)/i);
+    const query=pmid?'PMID: '+pmid[1]:doi?doi[1]:pmc?pmc[1]:'';
     const label=pmid?'PubMed 题录':doi?'DOI 出版页':/pmc\.ncbi\.nlm/.test(r.url)?'开放全文':/\.pdf($|#|\?)/i.test(r.url)?'PDF 资料':'来源页面';
     return {title:r.title,url:r.url,index,query,label};
   });
 }
-module.exports={records,byId,labels,tabs,neighbors,search,listGroups,provenance,brief};
+return {records,byId,labels,tabs,neighbors,search,listGroups,provenance,brief};
+})();
+if(typeof module!=='undefined')module.exports=nursingClinical;

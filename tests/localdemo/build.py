@@ -9,7 +9,7 @@ from notices import write_notices
 ROOT = Path(__file__).resolve().parents[2]
 TMP = ROOT / "build" / "localdemo"
 parser = argparse.ArgumentParser()
-parser.add_argument("--dist", type=Path, default=ROOT / "交付" / "本机联调 1.7")
+parser.add_argument("--dist", type=Path, default=ROOT / "交付" / "本机联调 1.8")
 DIST = parser.parse_args().dist.resolve()
 TMP.mkdir(parents=True, exist_ok=True)
 subprocess.run([

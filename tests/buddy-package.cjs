@@ -14,15 +14,15 @@ async function verify(tmp) {
   const entries = [
     'app.js', 'app.json', 'app.wxss', 'project.config.json', 'sitemap.json', 'README.md',
     'lib/buddy-data.js', 'lib/library.js', 'lib/word-data.js', 'lib/literature.js',
-    'lib/clinical.js', 'lib/clinical-library.js', 'lib/clinical-more.js',
+    'lib/retrieval.js', 'lib/clinical.js', 'lib/clinical-library.js', 'lib/clinical-more.js',
     'lib/clinical-forms.js', 'lib/clinical-scales.js', 'lib/office.js',
     'lib/calculations.js', 'lib/workbench.js', 'lib/survey.js',
     'pages/index/index.js', 'pages/index/index.json', 'pages/index/index.wxml', 'pages/index/index.wxss',
     ...fs.readdirSync(path.join(source, 'assets')).filter((n) => /\.png$/i.test(n)).map((n) => 'assets/' + n),
   ];
   const first = await packageBuddy(source, out);
-  assert.equal(path.basename(first.filename), 'nursebuddy-微信小程序-2.1.zip');
-  assert.equal(path.basename(first.sums), 'SHA256SUMS-nursebuddy-2.1.txt');
+  assert.equal(path.basename(first.filename), 'nursebuddy-微信小程序-2.2.zip');
+  assert.equal(path.basename(first.sums), 'SHA256SUMS-nursebuddy-2.2.txt');
   assert.equal(first.count, entries.length);
   const archive = fs.readFileSync(first.filename);
   const zip = await JSZip.loadAsync(archive, { checkCRC32: true });

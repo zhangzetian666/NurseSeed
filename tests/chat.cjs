@@ -16,7 +16,8 @@ const run = (code) => vm.runInContext(code, context);
 for (const name of ['core', 'catalog', 'research', 'quality', 'learn', 'outputs', 'evidence', 'data', 'templates', 'search']) {
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/ui', name + '.js'), 'utf8'), context, { filename: name });
 }
-run(fs.readFileSync(path.join(__dirname, '../nursebuddy/lib/buddy-data.js'), 'utf8'));
+for (const file of ["buddy-data","retrieval","clinical-library","clinical-more","clinical-scales","clinical-forms","clinical","library"])
+  run(fs.readFileSync(path.join(__dirname, '../nursebuddy/lib/'+file+'.js'), 'utf8'));
 run("S = initial(); persist=()=>{}; toast=()=>{};");
 run(`
   const network = [];
@@ -43,9 +44,17 @@ for (const [question, id, phrase] of [
   assert(answer.a.includes('nursebuddy 教学资料'));
   assert(run("pages.chat()").includes('data-x="' + id + '"'));
   for (const row of run("buddyMatches(val('q'))")) {
-    const source = run('buddyItems').find((record) => record.id === row.id);
-    assert.equal(row.excerpt, source.lines[row.section - 1]);
+    const source = run('nursingLibrary.combined').find((record) => record.id === row.id);
+    assert(row.excerpt.startsWith(source.lines[row.section - 1]));
   }
+}
+for(const [q,id] of [['什么是心理弹性？','cc01'],['舒适理论怎么用？','ct12'],['PHQ-9 如何计分','cs01']]){
+  elements.q={value:q};
+  run("actions.answer('')");
+  const answer=run("chatList().at(-1)");
+  assert.equal(answer.readings[0],id,q);
+  assert.match(answer.a,/出处　.*\nhttps:\/\//);
+  assert(run("pages.chat()").includes('data-x="'+id+'"'));
 }
 assert.equal(run("buddyMatches('XYZZY').length"), 0);
 assert.equal(run("chatReadingLinks({q:'旧版问题'})"), '');

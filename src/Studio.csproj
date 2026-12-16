@@ -2,7 +2,7 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
-    <AssemblyName>护研智核</AssemblyName><Version>1.7.0</Version><Product>护研智核 · 护理科研 Agent</Product>
+    <AssemblyName>护研智核</AssemblyName><Version>1.8.0</Version><Product>护研智核 · 护理科研 Agent</Product>
     <EnableDefaultEmbeddedResourceItems>false</EnableDefaultEmbeddedResourceItems>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode><ApplicationIcon>app.ico</ApplicationIcon>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier><PublishSingleFile>true</PublishSingleFile><SelfContained>true</SelfContained>
@@ -18,7 +18,15 @@
     <AssemblyMetadata Include="NurseSeedAuth" Value="$(AuthUrl)" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
     <PackageReference Include="ExcelDataReader" Version="3.8.0" />
-    <EmbeddedResource Include="../nursebuddy/lib/buddy-data.js" LogicalName="buddy-data.js" />
+    <EmbeddedResource LogicalName="%(Filename)%(Extension)" Include="
+        ../nursebuddy/lib/buddy-data.js;
+        ../nursebuddy/lib/retrieval.js;
+        ../nursebuddy/lib/clinical-library.js;
+        ../nursebuddy/lib/clinical-more.js;
+        ../nursebuddy/lib/clinical-scales.js;
+        ../nursebuddy/lib/clinical-forms.js;
+        ../nursebuddy/lib/clinical.js;
+        ../nursebuddy/lib/library.js" />
     <!-- The working tree may contain personal files. Never embed a wildcard image collection. -->
     <EmbeddedResource Include="@(DeckPhoto->'ui/%(Identity)')" LogicalName="%(Filename)%(Extension)" />
     <EmbeddedResource LogicalName="%(Filename)%(Extension)" Include="

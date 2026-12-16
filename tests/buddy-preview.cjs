@@ -141,7 +141,7 @@ async function check(browser, mobile) {
   await tap('close');
   await tap('category', '[data-category="全部"]');
   await inspect('catalog');
-  assert.equal(await app.locator('[data-wx-tap="select"]').count(), 52);
+  assert.equal(await app.locator('[data-wx-tap="select"]').count(), require('../nursebuddy/lib/library').combined.length);
   await app.evaluate((el) => { el.scrollTop = 900; });
   await page.waitForFunction(() => document.querySelector('#app').scrollTop === 900);
   const visible = await app.evaluate((el) => {
@@ -187,6 +187,11 @@ async function checkLiterature(browser) {
       problems.push('Unexpected request properties');
     }
     const reply = (json) => route.fulfill({ json, headers: { 'Access-Control-Allow-Origin': '*' } });
+    if (target.searchParams.get('query.bibliographic') === '护理教学') {
+      const secondPage=target.searchParams.get('offset')==='1';
+      const records=secondPage?[{title:['护理教学第二条'],DOI:'10.1234/item2'}]:[{title:['护理教学第一条'],DOI:'10.1234/item1'}];
+      return reply({message:{'total-results':2,items:records}});
+    }
     if (target.hostname === 'www.ebi.ac.uk') {
       await second;
       return reply({ resultList: { result: [{ title: article.title, doi: article.DOI,
@@ -244,6 +249,19 @@ async function checkLiterature(browser) {
     await input.fill('护理');
     await submit.click();
     await page.getByText(/访问频率受限/).waitFor();
+    await page.getByText('重试失败的来源').waitFor();
+    await input.fill('老年患者跌倒');
+    const sent=requests.length;
+    await page.click('[data-wx-tap=fillEnglish]');
+    assert.equal(await input.inputValue(),'fall prevention older adults');
+    assert.equal(requests.length,sent);
+    await input.fill('护理教学');
+    await submit.click();
+    await page.getByText('护理教学第一条',{exact:true}).waitFor();
+    await page.click('[data-wx-tap=morePapers]');
+    await page.getByText('护理教学第二条',{exact:true}).waitFor();
+    assert.equal(await page.locator('.citation').count(),2);
+    assert.equal(await page.locator('[data-wx-tap=morePapers]').count(),0);
     await page.click('[data-wx-tap="close"]');
     assert(!await page.evaluate(() => JSON.stringify(localStorage).includes('Care study')));
     assert.deepEqual(problems, []);

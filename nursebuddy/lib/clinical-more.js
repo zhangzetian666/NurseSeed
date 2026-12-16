@@ -1,5 +1,5 @@
 // 定义为文献归纳，操作性定义和护理情境为教学示例。PMID 指向题录，PMC 指向公开全文，DOI 指向出版入口。
-module.exports = [
+const nursingMore = [
   {
     id: "cc13", type: "concept", name: "失志综合征", abbr: "Demoralization syndrome", group: "肿瘤护理",
     intro: "患者仍能享受与亲友相处的时光，却觉得自己应付不了眼前处境，也看不到继续努力的意义。",
@@ -203,3 +203,4 @@ module.exports = [
     ]
   }
 ]
+if(typeof module!=='undefined')module.exports=nursingMore;

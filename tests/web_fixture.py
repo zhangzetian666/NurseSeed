@@ -47,6 +47,11 @@ def simulated_index(source, path, params=None, *, single=False, xml=False):
     if source == "Europe PMC":
         work = {"title": TITLE, "doi": DOI, "pmid": PMID, "abstractText": ABSTRACT, "authorString": AUTHOR,
                 "pubYear": "2026", "journalInfo": {"journal": {"title": JOURNAL}}}
+        if params.get("query") == "nursing education":
+            if params.get("cursorMark") == "page2==":
+                return {"hitCount": 16, "resultList": {"result": [work, {**work, "title": "Teaching case",
+                        "pmid": "777777777", "doi": "10.0000/teaching"}]}}
+            return {"hitCount": 16, "nextCursorMark": "page2==", "resultList": {"result": [work]}}
         return {"resultList": {"result": [work]}}
     if source == "PubMed":
         if not xml:

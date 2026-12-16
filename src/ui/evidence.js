@@ -91,7 +91,7 @@ const journalHosts = new Set([
   's.wanfangdata.com.cn', 'd.wanfangdata.com.cn',
 ]);
 function articleDoi(value) {
-  let raw = String(value || '').trim().replace(/^doi\s*[:：]\s*/i, '');
+  let raw = String(value || '').normalize('NFKC').trim().replace(/^doi\s*[:：]\s*/i, '').replace(/^(?:dx\.)?doi\.org\//i,'https://doi.org/');
   if (/^https?:\/\/(?:dx\.)?doi\.org\//i.test(raw)) {
     try {
       raw = decodeURIComponent(new URL(raw).pathname.slice(1));
@@ -99,7 +99,8 @@ function articleDoi(value) {
       return '';
     }
   }
-  raw = raw.replace(/[，。；]+$/, '');
+  raw = raw.replace(/[，。；,.、;]+$/, '');
+  if(raw.endsWith(')') && (raw.match(/\)/g)||[]).length > (raw.match(/\(/g)||[]).length)raw=raw.slice(0,-1);
   return /^10\.\d{4,9}\/[^\s"\\\x00-\x1f\x7f]{1,225}$/iu.test(raw) &&
     !/[\ud800-\udfff]/u.test(raw) && !/(?:^|\/)\.{1,2}(?:\/|$)/.test(raw) ? raw : '';
 }

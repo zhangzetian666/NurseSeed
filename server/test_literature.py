@@ -74,6 +74,163 @@ class LiteratureTests(unittest.TestCase):
         path = self.connection.request.call_args_list[index].args[1]
         return {k: vals[0] for k, vals in parse_qs(urlsplit(path).query).items()}
 
+    def page(self, source, query, number, field="any", cursor=""):
+        result = self.post("search", source=source, query=query, field=field, page=number, cursor=cursor)
+        self.assertEqual(result.status_code, 200, result.json)
+        self.assertEqual(set(result.json), {"rows", "hasMore", "cursor"})
+        for row in result.json["rows"]:
+            self.assertEqual(set(row), PAPER)
+        return result.json
+
+    def test_pagination_validation_before_contacting_index(self):
+        for value in (0, -1, 11, "1", 1.1, True, None):
+            self.assertEqual(self.post("search", source="PubMed", query="nurse", page=value).status_code, 400)
+        for value in ("", "*", "wrong\ncursor", "\rmark", "x" * 2049, 1, None, {"next": "token"}):
+            self.assertEqual(self.post("search", source="Europe PMC", query="nurse", page=2,
+                                       cursor=value).status_code, 400)
+        self.assertEqual(self.post("search", source="Crossref", query="nurse", page=2, cursor="bad").status_code, 400)
+        self.assertEqual(self.post("search", source="Crossref", query="123[uid]", page=1).status_code, 400)
+        self.assertEqual(self.post("search", source="PubMed", field="pmid", query="12X", page=1).status_code, 400)
+        self.assertEqual(self.page("PubMed", "123[uid]", 2), {"rows": [], "hasMore": False, "cursor": ""})
+        self.assertEqual(self.page("Europe PMC", DOI, 2), {"rows": [], "hasMore": False, "cursor": ""})
+        self.https.assert_not_called()
+
+    def test_crossref_offsets_use_unfiltered_results(self):
+        items = [{"title": [f"Other {n}"]} for n in range(15)]
+        hit = {"title": ["社区老年住院患者跌倒预防护理"]}
+        self.connection.getresponse.side_effect = [
+            Response({"message": {"items": items, "total-results": 16}}),
+            Response({"message": {"items": [hit], "total-results": 16}}),
+            Response({"message": {"items": [hit], "total-results": 500}}),
+        ]
+        self.assertEqual(self.page("Crossref", "老年患者跌倒", 1), {"rows": [], "hasMore": True, "cursor": ""})
+        result = self.page("Crossref", "老年患者跌倒", 2)
+        self.assertEqual(result["rows"][0]["title"], hit["title"][0])
+        self.assertFalse(result["hasMore"])
+        self.assertFalse(self.page("Crossref", "老年患者跌倒", 10)["hasMore"])
+        self.assertEqual([self.params(i)["offset"] for i in range(3)], ["0", "15", "135"])
+        self.assertEqual(self.params()["rows"], "15")
+
+    def test_crossref_subtitles_and_author_initials(self):
+        item = {"title": ["Evaluation"], "subtitle": ["Quality of nursing care"],
+                "author": [{"given": "Linda H.", "family": "Aiken"}]}
+        other = {"title": ["Other"], "author": [{"given": "Linda T.", "family": "Aiken"},
+                                                 {"given": "Linda H.", "family": "Jones"}]}
+        data = {"message": {"items": [item, other], "total-results": 2}}
+        self.connection.getresponse.side_effect = [Response(data), Response(data)]
+        row, = self.page("Crossref", "Aiken LH", 1, "author")["rows"]
+        self.assertEqual(row["authors"], "Linda H. Aiken")
+        row, = self.page("Crossref", "nursing care", 1, "title")["rows"]
+        self.assertIn("Quality of nursing care", row["title"])
+
+    def test_openalex_comma_in_one_author_is_not_a_byline_boundary(self):
+        works = [{"title": "Care", "authorships": [{"raw_author_name": "Dykes, Patricia C."}]},
+                 {"title": "Wrong initials", "authorships": [{"raw_author_name": "Dykes, Peter T."}]},
+                 {"title": "Co-authors", "authorships": [{"raw_author_name": "Dykes"},
+                                                          {"raw_author_name": "Patricia C."}]}]
+        candidates = [{"id": "https://openalex.org/A10", "display_name": "Patricia C. Dykes"},
+                      {"id": "https://openalex.org/A11", "display_name": "P C Dykes"},
+                      {"id": "https://openalex.org/A12", "display_name": "Peter Dykes"},
+                      {"id": "https://other.invalid/A13", "display_name": "P C Dykes"}]
+        self.connection.getresponse.side_effect = [
+            Response({"results": candidates}), Response({"results": works, "meta": {"count": 3}})]
+        row, = self.page("OpenAlex", "Dykes PC", 1, "author")["rows"]
+        self.assertEqual((row["title"], row["authors"]), ("Care", "Dykes, Patricia C."))
+        self.assertEqual(self.params()["search"], "Dykes P C")
+        self.assertEqual(self.params(1)["filter"], "author.id:A10|A11")
+
+    def test_interleaved_pubmed_books_and_articles_only_use_primary_record(self):
+        book = """<PubmedBookArticle><BookDocument>
+          <PMID>456</PMID>
+          <ReferenceList><Reference><PMID>123</PMID><ArticleTitle>Wrong title</ArticleTitle>
+          <ArticleIdList><ArticleId IdType="doi">10.1234/wrong</ArticleId></ArticleIdList>
+          <Abstract><AbstractText>Wrong abstract</AbstractText></Abstract></Reference></ReferenceList>
+          <Book><BookTitle>Care handbook</BookTitle><PubDate><Year>2024</Year></PubDate>
+          <AuthorList><Author><LastName>Publisher</LastName></Author></AuthorList></Book>
+          <ArticleTitle>Nursing <i>chapter</i></ArticleTitle>
+          <ArticleIdList><ArticleId IdType="doi">10.1234/chapter</ArticleId></ArticleIdList>
+          <AuthorList Type="editors"><Author><LastName>Editor</LastName></Author></AuthorList>
+          <AuthorList><Author><LastName>Chen</LastName><Initials>AB</Initials></Author></AuthorList>
+          <PublicationType>Book Chapter</PublicationType>
+          <Abstract><AbstractText Label="Aim">Primary</AbstractText></Abstract>
+        </BookDocument><PubmedBookData><ArticleIdList><ArticleId IdType="pmc">PMC543</ArticleId>
+          </ArticleIdList></PubmedBookData></PubmedBookArticle>"""
+        ignored = book.replace("<PMID>456</PMID>", "")
+        xml = XML.replace("<PubmedArticle>", ignored + book + "<PubmedArticle>")
+        self.connection.getresponse.side_effect = [
+            Response({"esearchresult": {"idlist": ["456", "123"]}}), Response(xml)]
+        chapter, article = self.page("PubMed", "nursing", 1)["rows"]
+        self.assertEqual(article["pmid"], "123")
+        self.assertEqual(chapter, dict(
+            source="PubMed", title="Nursing chapter", pmid="456", doi="10.1234/chapter",
+            authors="Chen AB", journal="Care handbook", year="2024", summary="Aim　Primary",
+            link="https://pubmed.ncbi.nlm.nih.gov/456/", full="https://pmc.ncbi.nlm.nih.gov/articles/PMC543/",
+            kind="Book Chapter"))
+
+    def test_book_title_fallback_and_valid_article_e_location(self):
+        book = """<PubmedBookArticle><BookDocument><PMID>111</PMID><Book><BookTitle>Handbook</BookTitle></Book>
+          <ReferenceList><Reference><ArticleTitle>Foreign</ArticleTitle>
+            <ArticleIdList><ArticleId IdType="doi">10.1234/wrong</ArticleId></ArticleIdList>
+          </Reference></ReferenceList></BookDocument></PubmedBookArticle>"""
+        xml = XML.replace('IdType="doi"', 'IdType="other"').replace("<PubmedArticle>", book + "<PubmedArticle>")
+        xml = xml.replace("</Article>", '<ELocationID EIdType="doi" ValidYN="N">10.1234/invalid</ELocationID>'
+                          '<ELocationID EIdType="doi">10.1234/location</ELocationID></Article>')
+        self.connection.getresponse.side_effect = [
+            Response({"esearchresult": {"idlist": ["111", "123"]}}), Response(xml)]
+        chapter, article = self.search("PubMed", "care")
+        self.assertEqual((chapter["title"], chapter["doi"]), ("Handbook", ""))
+        self.assertEqual(article["doi"], "10.1234/location")
+
+    def test_pubmed_paging_and_exact_pmid(self):
+        found = {"esearchresult": {"idlist": ["123"], "count": "32"}}
+        self.connection.getresponse.side_effect = [Response(found), Response(XML), Response(XML)]
+        result = self.page("PubMed", "care", 2)
+        self.assertTrue(result["hasMore"])
+        self.assertEqual((self.params()["retstart"], self.params()["retmax"]), ("15", "15"))
+        exact = self.page("PubMed", "123[uid]", 1)
+        self.assertFalse(exact["hasMore"])
+        self.assertEqual(exact["rows"][0]["pmid"], "123")
+        self.assertEqual(self.params(2)["id"], "123")
+        self.assertEqual(self.connection.getresponse.call_count, 3)
+
+    def test_europe_pmc_opaque_cursor_and_exact_med_identifier(self):
+        token = "AoI+/=&ignored=1"
+        record = {"source": "MED", "id": "123", "title": "Nurse"}
+        first = {"hitCount": 36, "nextCursorMark": token, "resultList": {"result": [record]}}
+        index = {"resultList": {"result": [record, dict(record, id="124"), dict(record, source="AGR")]}}
+        self.connection.getresponse.side_effect = [Response(first), Response(first), Response(index)]
+        start = self.page("Europe PMC", "care", 1)
+        self.assertTrue(start["hasMore"])
+        self.assertEqual(start["cursor"], token)
+        second = self.page("Europe PMC", "care", 2, cursor=start["cursor"])
+        self.assertFalse(second["hasMore"])  # do not repeat a cursor
+        self.assertEqual(self.params(1)["cursorMark"], token)
+        self.assertNotIn("ignored", self.params(1))
+        row, = self.page("Europe PMC", "123[uid]", 1)["rows"]
+        self.assertEqual(row["pmid"], "123")
+        self.assertEqual(self.params(2)["query"], "EXT_ID:123 AND SRC:MED")
+
+    def test_openalex_pagination_and_author_fallback(self):
+        item = {"title": "Study", "authorships": [{"raw_author_name": "张华"}]}
+        items = [{"title": f"Title {n}", "primary_location": {"raw_source_name": "张华"}} for n in range(15)]
+        self.connection.getresponse.side_effect = [
+            Response({"results": items, "meta": {"count": 15}}),
+            Response({"results": [item], "meta": {"count": 18}}),
+            Response({"results": [dict(item, title="Follow-up")], "meta": {"count": 18}}),
+            Response({"title": "Incorrect", "ids": {"pmid": "https://pubmed.ncbi.nlm.nih.gov/125/"}}),
+        ]
+        start = self.page("OpenAlex", "张华", 1)
+        self.assertEqual(len(start["rows"]), 16)  # fallback must not hide a main-query result
+        self.assertTrue(start["hasMore"])
+        self.assertEqual(start["cursor"], "author")
+        second = self.page("OpenAlex", "张华", 2, cursor=start["cursor"])
+        self.assertEqual(second["rows"][0]["title"], "Follow-up")
+        self.assertFalse(second["hasMore"])
+        self.assertEqual((self.params(2)["per_page"], self.params(2)["page"]), ("15", "2"))
+        self.assertEqual(self.params(2)["filter"], 'raw_author_name.search:"张华"')
+        self.assertEqual(self.page("OpenAlex", "123[uid]", 1)["rows"], [])
+        self.assertTrue(self.connection.request.call_args_list[3].args[1].startswith("/works/pmid:123?"))
+
     def test_session_and_origin_before_network(self):
         for operation in ("search", "verify"):
             path = "/api/web/" + operation

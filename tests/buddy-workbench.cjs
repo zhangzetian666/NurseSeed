@@ -110,6 +110,16 @@ async function check(browser,width) {
   await tab(3);await tab(2);
   await read('cc01');assert((await body()).includes('已收藏'));
   await back();await tab(0);
+  await input('search').fill('科尔卡巴 舒适理论');
+  await read('ct12');
+  await tap('focusSection',index(1));
+  assert.equal(await page.locator('.nb-box').count(),3);
+  await tap('focusSection',index(3));
+  const comfortText=await body();
+  assert(comfortText.includes('7930099') && comfortText.indexOf('7930099') < comfortText.indexOf('我的课题更适合哪个理论'));
+  assert(comfortText.includes('当次访谈中被理解的体验'));
+  await inspect('comfort');
+  await back();
   await input('search').fill('复原力');
   await read('cc01');assert((await body()).includes('CD-RISC'));
   assert.deepEqual(errors,[]);

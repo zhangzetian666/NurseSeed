@@ -9,7 +9,7 @@ from web_assets import build as build_web
 
 ROOT = Path(__file__).resolve().parents[1]
 SERVER = ROOT / "server"
-OUTPUT = ROOT / "交付" / "NurseSeed-server-1.7-ubuntu22.04-x64.tar.gz"
+OUTPUT = ROOT / "交付" / "NurseSeed-server-1.8-ubuntu22.04-x64.tar.gz"
 
 
 def main():

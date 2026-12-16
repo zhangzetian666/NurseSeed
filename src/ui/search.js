@@ -7,15 +7,17 @@ function isLocalSource(s) {
 }
 function searchScope(query, source, field) {
   if (isLocalSource(source)) return [];
+  if (/^\d+\[uid\]$/i.test(query) && source==='auto') return ['PubMed','Europe PMC'];
   if (source === '双库检索') return ['PubMed', 'Europe PMC'];
   if (publicIndexes.includes(source)) return [source];
   if (field === 'doi') return ['Crossref', 'OpenAlex', 'PubMed', 'Europe PMC'];
   if (/\[(?:MeSH Terms|mh|tiab|Author|au|Title|Title\/Abstract|uid|PMID|AID)\]/i.test(query))
     return ['PubMed'];
-  return /\p{Script=Han}/u.test(query) ? ['OpenAlex', 'Crossref'] : ['PubMed', 'Europe PMC', 'Crossref'];
+  return /\p{Script=Han}/u.test(query) ? ['OpenAlex', 'Crossref'] : ['PubMed', 'Europe PMC', 'Crossref','OpenAlex'];
 }
 function searchParams(query, source, field) {
-  const tagged = query.match(/^(作者|author|题目|题名|title)\s*[:：]\s*(.*)$/i);
+  query=String(query || '').normalize('NFKC').trim();
+  const tagged = query.match(/^(作者|author|题目|题名|标题|篇名|title)\s*[:：]\s*(.*)$/i);
   if (field === 'any' && tagged) {
     field = /作者|author/i.test(tagged[1]) ? 'author' : 'title';
     query = tagged[2].trim();
@@ -24,12 +26,12 @@ function searchParams(query, source, field) {
     if (!isLocalSource(source)) throw Error('请输入关键词、作者、部分题名或 DOI');
     return { query, source, field };
   }
-  const pmid = articlePmid(query);
-  if (pmid && (/^(?:PMID|https?:\/\/)/i.test(query) || (field === 'any' && query.length >= 6))) {
-    if (isLocalSource(source)) return { query: pmid, source, field: 'any' };
-    return { query: pmid + '[uid]', source: source === 'auto' ? source : 'PubMed', field: 'any' };
+  const pmid = articlePmid(query.replace(/[。,.、;]+$/, '')) || query.match(/^([1-9]\d{0,9})\[uid\]$/i)?.[1];
+  if (pmid && (/^(?:PMID|https?:\/\/)/i.test(query) || /\[uid\]$/i.test(query) || (['any','doi'].includes(field) && query.length >= 6))) {
+    if (isLocalSource(source)) return { query: pmid, source, field: 'any',pmid };
+    return { query: pmid + '[uid]', source: ['auto','双库检索','Europe PMC'].includes(source) ? source : 'PubMed', field: 'any' };
   }
-  const raw = articleDoi(query);
+  const raw = articleDoi(query.replace(/^(?:dx\.)?doi\.org\//i,'https://doi.org/'));
   if (raw) {
     field = 'doi';
     query = raw;
@@ -41,6 +43,7 @@ function searchParams(query, source, field) {
 function projectMatches(x, r) {
   if (r.source !== '项目题录' && !x.source.split('、').includes(r.source)) return false;
   if (!r.query) return true;
+  if (r.pmid) return articleIds(x).pmid===r.pmid;
   if (r.field === 'doi') return x.doi?.toLowerCase() === r.query.toLowerCase();
   const fields =
     r.field === 'title'
@@ -48,13 +51,11 @@ function projectMatches(x, r) {
       : r.field === 'author'
         ? [x.authors]
         : [x.title, x.authors, x.summary, x.journal, x.pmid, x.doi, x.year];
-  const hay = fields.filter(Boolean).join(' ').normalize('NFKC').toLowerCase();
-  const terms = r.query
-    .normalize('NFKC')
-    .toLowerCase()
-    .split(/\s+/)
-    .filter((v) => v !== 'and');
-  return terms.length > 0 && terms.every((word) => hay.includes(word));
+  const fold=s=>s.normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{M}]+/gu,'');
+  const hay=fields.filter(Boolean).map(s=>fold(String(s)));
+  const groups=r.query.normalize('NFKC').split(/\s+OR\s+/i).map(group=>group.split(/[\s,，、;；]+/)
+    .filter(w=>!/^and$/i.test(w)).map(fold).filter(Boolean));
+  return groups.some(words=>words.length && words.every(word=>hay.some(s=>s.includes(word))));
 }
 function searchSources(value) {
   const opts = (rows) =>
@@ -71,7 +72,7 @@ function searchContext(source) {
       ? '在当前项目已保存的题录中筛选，可留空查看全部。'
       : '仅筛选此项目已导入的' + esc(source) + '题录。可用「导入题录」补充文献。';
   if (source === 'auto')
-    return '中文检索 OpenAlex、Crossref，英文检索 PubMed、Europe PMC、Crossref。仅发送检索词。';
+    return '中文检索 OpenAlex、Crossref，英文检索 PubMed、Europe PMC、Crossref、OpenAlex。仅发送检索词。';
   if (source === '双库检索') return '同时查询 PubMed 和 Europe PMC。可使用英文关键词及布尔检索式。';
   return '在线查询 ' + esc(source) + '。仅发送检索词，结果在本页预览。';
 }
@@ -106,7 +107,11 @@ function searchPanel() {
 function searchStatus(r) {
   if (!r?.rows) return '';
   const loading = r.waiting.size > 0;
-  return `<div class="between wrap"><div>${loading ? '<i class="searchProgress"></i>' : ''}<b>${loading ? '检索中' : r.local ? '项目内匹配' : '检索预览'} · ${r.rows.length} 条</b>　<span class="muted">${esc(searchFields[r.field])}　${esc(r.query || r.source)}</span></div>${btn(loading ? '停止等待' : '收起结果', 'resetSearch', '', 'x', 'link small')}</div>
+  const related=typeof nursingClinical==='undefined'||r.local||r.field!=='any'||!r.query?'':nursingClinical.search('',r.query.replace(/\[uid\]$/i,'')).slice(0,3);
+  const alt=!r.local && r.field==='any' && typeof nursingSearch!=='undefined'?nursingSearch.english(r.query):'';
+  const otherWords=alt?'<div class="pillset"><small>相关英文检索词</small>'+btn(alt,'fillEnglish',alt,'languages','chip')+'<small>点击填入，可修改后检索</small></div>':'';
+  const suggested = related?.length ? '<div class="pillset"><small>本机资料与原文</small>'+related.map(c=>btn(c.name,'buddyView',c.id,'book-open','chip')).join('')+'</div>':'';
+  return otherWords+suggested+`<div class="between wrap"><div>${loading ? '<i class="searchProgress"></i>' : ''}<b>${loading ? '检索中' : r.local ? '项目内匹配' : '检索预览'} · ${r.rows.length} 条</b>　<span class="muted">${esc(searchFields[r.field])}　${esc(r.query || r.source)}</span></div>${btn(loading ? '停止等待' : '收起结果', 'resetSearch', '', 'x', 'link small')}</div>
  <div class="searchCounts">${r.rows.length ? tag('含摘要 ' + r.rows.filter((x) => x.summary).length + ' 条', 'green') : ''}${r.indexes.map((index) => tag(index + ' ' + (r.waiting.has(index) ? '查询中' : r.errors[index] ? '请求失败' : r.counts[index] + ' 条'), r.errors[index] ? 'orange' : 'blue')).join('')}${r.duplicates ? tag('合并重复 ' + r.duplicates + ' 条', 'green') : ''}</div>
  ${Object.entries(r.errors)
    .map(([name, msg]) => `<div class="searchFailure">${esc(name)}　${esc(msg)}</div>`)
@@ -131,6 +136,12 @@ function previewRow(x, i, r) {
 }
 function searchPreview(r) {
   if (!r?.rows) return '';
+  const canLoad=!r.local && !r.waiting.size;
+  const controls=canLoad?'<div class="row wrap">'+
+    (r.more.size ? btn('查看更多文献','moreSearch','','chevrons-down','soft'):'')+
+    (Object.keys(r.errors).length ? btn('重试失败来源','retrySearch','','refresh-cw'):'')+
+    (r.capped?'<small>部分来源已查前 10 页，可增加关键词缩小范围。</small>':'')+
+    '</div>':'';
   if (!r.rows.length) {
     if (r.waiting.size) return '';
     const failed = !r.local && r.indexes.every((k) => r.errors[k]);
@@ -143,7 +154,7 @@ function searchPreview(r) {
             ? '当前索引未找到匹配作者。中文姓名可尝试拼音或用文章题名、DOI 检索，注意核对同名作者。'
             : '未检索到匹配记录。可缩短题名、切换作者字段，或核对 DOI。',
       failed,
-    );
+    )+controls;
   }
   return `<section class="card searchList">
  ${
@@ -152,7 +163,7 @@ function searchPreview(r) {
      : `<div class="between wrap searchTools"><div class="row"><button class="link" ${act('searchAll')}>全选</button>${btn('清空选择', 'searchNone', '', '', 'link')}<small id="searchSelected">已选 ${r.picks.size} 条</small></div>
  ${primary('加入项目', 'keepSearch', '', 'folder-plus', 'id="searchKeep"' + (r.picks.size ? '' : ' disabled'))}</div>`
  }
- <div class="searchRows">${r.rows.map((x, i) => previewRow(x, i, r)).join('')}</div></section>`;
+ <div class="searchRows">${r.rows.map((x, i) => previewRow(x, i, r)).join('')}</div>${controls}</section>`;
 }
 function drawSearch(r) {
   if (page !== 'lit' || !$('searchResults')) return;
@@ -198,6 +209,13 @@ actions.onlineQuery = (query = '') => {
   $('query').value = query;
   resetSearchPreview();
   if (query.trim()) return actions.search();
+  $('query').focus();
+};
+actions.fillEnglish=term=>{
+  $('source').value='auto';
+  $('query').value=term;
+  $('searchField').value='any';
+  resetSearchPreview();
   $('query').focus();
 };
 actions.suggestQuery = (i) => {
@@ -264,7 +282,7 @@ actions.search = async () => {
     indexes,
     local,
     rows: [],
-    waiting: new Set(indexes),
+    waiting: new Set(), more:new Set(), pages:{}, cursors:{}, capped:false,
     counts: {},
     errors: {},
     duplicates: 0,
@@ -283,16 +301,45 @@ actions.search = async () => {
     drawSearch(r);
     return;
   }
+  return fetchSearchPages(owner,r,indexes);
+};
+actions.moreSearch=()=>{
+  const r=searchSessions.get(p);
+  if(r?.more?.size)return fetchSearchPages(p,r,[...r.more]);
+};
+actions.retrySearch=()=>{
+  const r=searchSessions.get(p);
+  if(r?.errors)return fetchSearchPages(p,r,Object.keys(r.errors));
+};
+async function fetchSearchPages(owner,r,indexes) {
+  if(!indexes.length||r.local||r.waiting.size)return;
+  const {query,source,field}=r;
+  for (const index of indexes) {
+    r.waiting.add(index);
+    r.more.delete(index);
+    delete r.errors[index];
+  }
   const current = () => searchSessions.get(owner) === r;
   const visible = () => current() && p === owner && page === 'lit';
   drawSearch(r);
   await Promise.all(
     indexes.map(async (index) => {
       try {
-        const rows = await host('search', { source: index, query, field });
+        const pageNumber=(r.pages[index]||0)+1;
+        const options={source:index,query,field,page:pageNumber};
+        if(r.cursors[index])options.cursor=r.cursors[index];
+        const result = await host('search',options);
+        const rows=Array.isArray(result)?result:result?.rows;
+        if(!Array.isArray(rows))throw Error('索引未返回有效题录，请重试。');
         if (!current()) return;
         const first = !r.rows.length;
-        r.counts[index] = rows.length;
+        r.pages[index]=pageNumber;
+        r.counts[index]=(r.counts[index]||0)+rows.length;
+        r.cursors[index]=typeof result.cursor==='string'?result.cursor:'';
+        if(pageNumber>=10)r.capped=true;
+        if(result.hasMore && field!=='doi' && !/^\d+\[uid\]$/i.test(query)){
+          if(pageNumber<10)r.more.add(index);
+        }
         owner.selectedHits ??= owner.hits || 0;
         owner.hits = (owner.hits || 0) + rows.length;
         const count = mergePapers(r.rows, rows, query);
@@ -313,9 +360,13 @@ actions.search = async () => {
   owner.query = query;
   owner.searchField = field;
   owner.source = source;
-  const counts = indexes.map((k) => k + ' ' + (r.errors[k] ? '失败' : r.counts[k] + ' 条')).join('，');
+  const counts = r.indexes.map((k) => k + ' ' + (r.errors[k] ? '本次请求失败' : r.counts[k] + ' 条')).join('，');
   owner.lastSearch = `${counts}，去重后 ${r.rows.length} 条`;
-  (owner.searches ??= []).unshift([stamp(), searchFields[field], query, owner.lastSearch].join('　'));
+  const history=(owner.searches ??= []);
+  const pos=r.history ? history.indexOf(r.history) : -1;
+  r.history=[stamp(), searchFields[field], query, owner.lastSearch].join('　');
+  if(pos>=0)history[pos]=r.history;
+  else history.unshift(r.history);
   if (visible()) $('searchHistory').textContent = owner.searches.join('\n');
   await persist(p === owner ? '在线检索预览' : '');
-};
+}

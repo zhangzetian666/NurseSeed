@@ -46,6 +46,17 @@
       </view>
     </block>
     <block wx:else>
+    <view class="search local-search" wx:if="{{tab !== 3}}">
+      <image src="/assets/search.png" class="icon"/>
+      <input value="{{q}}" bindinput="search" confirm-type="search" placeholder="概念、作者、DOI 或关键词" maxlength="200" placeholder-class="placeholder"/>
+      <image wx:if="{{q}}" src="/assets/clear.png" class="icon clear" bindtap="clearQuery"/>
+      <button bindtap="showLiterature" class="online-entry">联网查文献</button>
+    </view>
+    <view wx:if="{{tab===0 && !q}}" class="nb-hot-search row">
+      <text>试试</text>
+      <text wx:for="{{sampleSearches}}" wx:key="*this" bindtap="exampleSearch" data-query="{{item}}">{{item}}</text>
+    </view>
+    <view wx:if="{{q && tab!==3}}" class="nb-help">空格或 AND 同时匹配多个词，OR 匹配其中一个。输入作者：姓名或题名：片段可查资料出处。</view>
     <block wx:if="{{tab === 0 && !q}}">
       <swiper class="nb-swiper" autoplay="{{true}}" interval="5000" duration="400" circular="{{true}}" indicator-dots="{{true}}" indicator-color="rgba(255,255,255,.45)" indicator-active-color="#fff">
         <swiper-item wx:for="{{banners}}" wx:key="route">
@@ -81,12 +92,6 @@
     <view class="heading" wx:if="{{tab === 1 || tab === 2}}">
       <text class="h1">{{tab === 1 ? '全部资料' : '我的收藏'}}</text>
       <text class="small">{{tab === 1 ? count : likes.length}} 份</text>
-    </view>
-    <view class="search local-search" wx:if="{{tab !== 3}}">
-      <image src="/assets/search.png" class="icon"/>
-      <input value="{{q}}" bindinput="search" confirm-type="search" placeholder="搜索本地资料" maxlength="60" placeholder-class="placeholder"/>
-      <image wx:if="{{q}}" src="/assets/clear.png" class="icon clear" bindtap="clearQuery"/>
-      <button bindtap="showLiterature" class="online-entry">联网查文献</button>
     </view>
     <block wx:if="{{tab === 0 && !q}}">
       <view class="quick">
@@ -148,7 +153,7 @@
         <view class="grow">
           <view class="name">{{item.title}}</view>
           <view class="excerpt">{{item.summary}}</view>
-          <view class="meta"><text class="type {{item.kind}}">{{item.category}}</text><text>{{item.kind === 'quiz' && scores[item.id] !== undefined ? '上次答对 ' + scores[item.id] + ' / 3' : 'Word 文档'}}</text></view>
+          <view class="meta"><text class="type {{item.kind}}">{{item.category}}</text><text>{{item.kind === 'book' ? '附原文出处' : item.kind === 'quiz' && scores[item.id] !== undefined ? '上次答对 ' + scores[item.id] + ' / 3' : 'Word 文档'}}</text></view>
         </view>
         <view class="favorite" catchtap="toggle" data-id="{{item.id}}" aria-label="{{item.liked?'取消收藏':'加入收藏'}}">
           <image class="icon" src="/assets/{{item.liked ? 'saved' : 'star'}}.png"/>
@@ -237,13 +242,6 @@
             <text class="nb-prose" user-select="{{true}}">{{item.body}}</text>
           </view>
         </block>
-        <view class="nb-card nb-gap" wx:if="{{comparison && (focus===0 || focus===3)}}">
-          <view class="nb-heading">{{focus===3?'这个理论适合我的课题吗？':'相似理论辨析'}}</view>
-          <view class="nb-prose">{{current.name}}关注什么？{{current.intro}}</view>
-          <view class="nb-prose">{{comparison.name}}关注什么？{{comparison.intro}}</view>
-          <view class="nb-note">把你的主要研究问题分别代入两种框架，核对能实际观察的变量与时间顺序。</view>
-          <view class="nb-wrap"><text class="nb-tag" bindtap="select" data-id="{{comparison.id}}">{{comparison.name}} 〉</text></view>
-        </view>
         <view wx:if="{{current.type==='theory' && focus!==3}}" class="nb-strip row" bindtap="focusSection" data-i="3">
           <image src="/assets/tool-journal.png"/><text class="grow">文献与答疑</text><text class="nb-action">{{refs.length}} 个出处 〉</text>
         </view>
@@ -260,6 +258,17 @@
               <text class="nb-action" bindtap="copyRef" data-i="{{index}}" data-url="yes">复制链接</text>
             </view>
           </view>
+        </view>
+        <view class="nb-card nb-gap" wx:if="{{comparison && (focus===0 || focus===3)}}">
+          <view class="nb-heading">{{focus===3?'我的课题更适合哪个理论？':'相似理论辨析'}}</view>
+          <view class="nb-prose">{{current.name}}</view>
+          <view class="nb-note">{{current.intro}}</view>
+          <view class="nb-summary">可观察的结局示例　{{current.model[2]}}</view>
+          <view class="nb-prose">{{comparison.name}}</view>
+          <view class="nb-note">{{comparison.intro}}</view>
+          <view class="nb-summary">可观察的结局示例　{{comparison.model[2]}}</view>
+          <view class="nb-prose" wx:if="{{focus===3}}">先写出研究的主要结局，再比较哪个框架能解释你要观察的变化。以上是研究设计示例，原理论的定义请核对文献。</view>
+          <view class="nb-wrap"><text class="nb-tag" bindtap="select" data-id="{{comparison.id}}">{{comparison.name}} 〉</text></view>
         </view>
         <view class="nb-card nb-gap" wx:if="{{relations.length}}">
           <view class="nb-heading">关联资料</view>
@@ -341,6 +350,7 @@
         <image wx:if="{{paperQuery}}" src="/assets/clear.png" class="icon clear" bindtap="clearPapers"/>
         <button class="online-entry" bindtap="findPapers" disabled="{{paperBusy}}">{{paperBusy ? '检索中…' : '检索'}}</button>
       </view>
+      <view class="nb-suggestion" wx:if="{{englishHint}}" bindtap="fillEnglish">填入相关英文词　{{englishHint}} 〉</view>
       <view class="external-note">
         <image src="/assets/privacy.png" class="icon"/>
         <text class="grow">提交后，检索词会发送至 Crossref 或 Europe PMC。请勿输入身份信息或患者病历。</text>
@@ -361,7 +371,7 @@
             <text class="small">{{item.name}}</text><text class="grow">{{item.example}}</text><image src="/assets/next.png" class="chev"/>
           </view>
         </view>
-        <view class="foot">也可以粘贴 DOI 或 PubMed 文章链接。<view>收录范围与摘要以公开索引为准。</view></view>
+        <view class="foot">支持 DOI、PMID、PMCID 或 PubMed 文章链接。<view>收录范围与摘要以公开索引为准。</view></view>
       </block>
       <block wx:else>
         <view class="row list-head"><text class="h2 grow">检索结果</text>
@@ -389,9 +399,12 @@
             <button class="plain" data-kind="link" data-index="{{index}}" bindtap="copyPaper">复制文章链接</button>
           </view>
         </view>
-        <view class="panel empty" wx:if="{{!papers.length && !paperBusy && !paperErrors.length}}">
+        <view class="panel empty" wx:if="{{!papers.length && !paperBusy && !paperErrors.length && !paperHasMore}}">
           <view class="strong">未找到匹配文献</view><view class="small">试试更短的题名、英文关键词或完整 DOI。</view>
         </view>
+        <button class="nb-more-results" wx:if="{{paperCanSkip && !paperBusy}}" bindtap="otherPapers">继续查看其他来源</button>
+        <button class="nb-more-results" wx:if="{{paperHasMore && !paperBusy}}" bindtap="morePapers">{{paperRetry ? '重试失败的来源' : '查看更多文献'}}</button>
+        <view class="foot" wx:if="{{paperCapped}}">有来源已查完前 10 页。请缩小检索范围以继续查找。</view>
         <view wx:if="{{papers.length}}" class="foot">可将复制的链接粘贴到浏览器中打开。<view>请核对原文，部分文章可能需要订阅。</view></view>
       </block>
     </block>

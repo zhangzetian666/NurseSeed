@@ -15,6 +15,9 @@ import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import static com.nurseseed.studio.Sources.Batch;
+import static com.nurseseed.studio.Sources.MAX_PAGE;
+import static com.nurseseed.studio.Sources.PAGE_SIZE;
 import static com.nurseseed.studio.Sources.clean;
 import static com.nurseseed.studio.Sources.escape;
 import static com.nurseseed.studio.Sources.getJson;
@@ -32,7 +35,9 @@ final class Metadata {
     private static final Pattern CHINESE = Pattern.compile("[\u3400-\u9fff]");
     private static final Pattern NURSING = Pattern.compile("护理|护士|护生|临床|患者|病房|康复|重症|病人");
     private static final Pattern DOI_URL = Pattern.compile("^https?://(?:dx\\.)?doi\\.org/", Pattern.CASE_INSENSITIVE);
-    private static final Pattern DOI = Pattern.compile("10\\.[0-9]{4,9}/[^\\s\"\\\\]{1,225}");
+    private static final Pattern DOI = Pattern.compile("10\\.[0-9]{4,9}/[^\\s\"\\\\\\x00-\\x1f\\x7f]{1,225}");
+    private static final Pattern DOT_PATH = Pattern.compile("/\\.{1,2}(?:/|$)");
+    private static final Pattern INITIALS = Pattern.compile("^([A-Za-z][A-Za-z'’\\-]{1,40}),?\\s+((?:[A-Z]\\.?\\s*){1,3})$");
     private static final Pattern NON_WORD = Pattern.compile("[^\\p{L}\\p{N}]");
 
     static String normalizeDoi(String text) {
@@ -45,18 +50,48 @@ final class Metadata {
                 return "";
             }
         }
-        return DOI.matcher(raw).matches() ? raw : "";
+        raw = raw.replaceFirst("[。，；]+$", "");
+        return DOI.matcher(raw).matches() && !DOT_PATH.matcher(raw).find() ? raw : "";
     }
 
     private static String key(String text) {
         return NON_WORD.matcher(text).replaceAll("").toLowerCase(Locale.ROOT);
     }
 
+    // Dykes PC, Dykes P.C. and Patricia C Dykes are possible variants of one byline.
+    private static final class Initials {
+        final String family, initials;
+        Initials(Matcher match) {
+            family = match.group(1);
+            initials = key(match.group(2));
+        }
+        static Initials from(String query) {
+            Matcher m = INITIALS.matcher(query.trim());
+            return m.matches() ? new Initials(m) : null;
+        }
+        boolean matches(String author) {
+            String[] parts = author.trim().split("[\\s.,\\-]+");
+            if (parts.length < 2) return false;
+            int start = 0, end = parts.length;
+            if (parts[end - 1].equalsIgnoreCase(family)) end--;
+            else if (parts[0].equalsIgnoreCase(family)) start++;
+            else return false;
+            if (end - start == 1 && parts[start].matches("[A-Z]{1,3}"))
+                return parts[start].toLowerCase(Locale.ROOT).startsWith(initials);
+            StringBuilder letters = new StringBuilder();
+            for (int i = start; i < end; i++)
+                if (!parts[i].isEmpty()) letters.append(Character.toLowerCase(parts[i].charAt(0)));
+            return letters.toString().startsWith(initials);
+        }
+    }
+
     private static final class Match {
         final String key;
+        final Initials initials;
         final List<String> terms = new ArrayList<>();
         Match(String query) {
             key = key(query);
+            initials = Initials.from(query);
             for (String part : query.trim().split("[\\s,，]+")) {
                 String term = key(part);
                 if (!term.isEmpty()) terms.add(term);
@@ -71,7 +106,8 @@ final class Metadata {
             return true;
         }
         boolean authorMatches(String authors) {
-            for (String author : authors.split(", ")) if (includes(author)) return true;
+            for (String author : authors.split(", "))
+                if (initials == null ? includes(author) : initials.matches(author)) return true;
             return false;
         }
     }
@@ -87,7 +123,8 @@ final class Metadata {
             if (title.isEmpty()) continue;
             if (field.equals("doi") && !query.equalsIgnoreCase(value(item, "doi"))) continue;
             if (field.equals("title") && !match.includes(title)) continue;
-            if (chineseName && !match.authorMatches(authors)) continue;
+            if (field.equals("pmid") && !query.equals(value(item, "pmid"))) continue;
+            if (field.equals("author") && !match.authorMatches(authors)) continue;
             boolean directHit = plainChinese && (match.includes(title) || match.includes(authors));
             if (plainChinese && !directHit && !match.includes(value(item, "journal"))
                     && !match.includes(value(item, "summary"))) continue;
@@ -99,7 +136,7 @@ final class Metadata {
         JSONArray hits = new JSONArray();
         for (JSONObject item : preferred) {
             hits.put(item);
-            if (hits.length() == 15) break;
+            if (hits.length() == PAGE_SIZE) break;
         }
         return hits;
     }
@@ -138,20 +175,26 @@ final class Metadata {
                 "", value(item, "type"));
     }
 
-    static JSONArray crossref(String query, String field) throws Exception {
+    private static Batch filteredPage(List<JSONObject> papers, String query, String field, int page, long total) {
+        boolean more = page < MAX_PAGE && !field.equals("pmid") && !field.equals("doi") && total > page * PAGE_SIZE;
+        return new Batch(matched(papers, query, field), more, "");
+    }
+
+    static Batch crossref(String query, String field, int page) throws Exception {
         boolean single = field.equals("doi");
         String parameter = field.equals("author") || field.equals("title") ? "query." + field : "query.bibliographic";
         String address = single ? CROSSREF + "/" + escape(query)
                 : CROSSREF + "?" + parameter + "=" + escape(query)
-                  + "&rows=30&select=DOI,title,author,abstract,container-title,issued,type";
+                  + "&rows=" + PAGE_SIZE + "&offset=" + ((page - 1) * PAGE_SIZE)
+                  + "&select=DOI,title,author,abstract,container-title,issued,type";
         JSONObject response = getJson(address, single);
-        if (response == null) return new JSONArray();
+        if (response == null) return new Batch();
         JSONObject message = response.getJSONObject("message");
         JSONArray records = single ? new JSONArray().put(message) : message.getJSONArray("items");
         List<JSONObject> paperList = new ArrayList<>();
-        for (int i = 0; i < records.length() && i < 30; i++)
+        for (int i = 0; i < records.length() && i < PAGE_SIZE; i++)
             paperList.add(crossrefPaper(records.getJSONObject(i)));
-        return matched(paperList, query, field);
+        return filteredPage(paperList, query, field, page, message.optLong("total-results"));
     }
 
     private static String abstractText(JSONObject index) {
@@ -217,6 +260,8 @@ final class Metadata {
                 if (author == null) continue;
                 String name = value(author, "raw_author_name").trim();
                 if (name.isEmpty()) name = value(author.optJSONObject("author"), "display_name");
+                // Preserve the author boundary when an index uses "Family, Given".
+                name = name.replaceFirst("^([^,]+),\\s+([^,]+)$", "$1 $2");
                 if (!name.isEmpty()) authors.add(name);
             }
         }
@@ -230,39 +275,75 @@ final class Metadata {
                 link, "", type);
     }
 
-    static JSONArray openAlex(String query, String field) throws Exception {
+    private static String openAlexAuthorFilter(String query, String phrase) throws Exception {
+        Initials byline = Initials.from(query);
+        if (byline != null) {
+            StringBuilder name = new StringBuilder(byline.family);
+            for (char initial : byline.initials.toCharArray()) name.append(' ').append(Character.toUpperCase(initial));
+            JSONArray authors = getJson("https://api.openalex.org/authors?search=" + escape(name.toString())
+                    + "&per_page=10&select=id,display_name", false).getJSONArray("results");
+            List<String> ids = new ArrayList<>();
+            for (int i = 0; i < authors.length() && i < 10; i++) {
+                JSONObject author = authors.getJSONObject(i);
+                if (!byline.matches(value(author, "display_name"))) continue;
+                String id = value(author, "id");
+                if (id.matches("https://openalex\\.org/A[0-9]+")) {
+                    String token = id.substring(id.lastIndexOf('/') + 1);
+                    if (!ids.contains(token)) ids.add(token);
+                }
+            }
+            if (!ids.isEmpty()) return "author.id:" + String.join("%7C", ids);
+        }
+        return "raw_author_name.search:%22" + phrase + "%22";
+    }
+
+    static Batch openAlex(String query, String field, int page, String cursor) throws Exception {
+        boolean authorFallback = field.equals("any") && query.matches("[\u3400-\u9fff]{2,4}");
+        if (authorFallback && page > 1 && cursor.equals("author")) field = "author";
         String phrase = escape(query.replaceAll("[,|:]", " "));
+        String paging = "per_page=" + PAGE_SIZE + "&page=" + page + "&" + SELECT;
         String address;
         switch (field) {
             case "doi": address = OPEN_ALEX + "/https://doi.org/" + escape(query) + "?" + SELECT; break;
-            case "author": address = OPEN_ALEX + "?filter=raw_author_name.search:%22" + phrase
-                    + "%22&per_page=20&" + SELECT; break;
-            case "title": address = OPEN_ALEX + "?filter=title.search:" + phrase + "&per_page=20&" + SELECT; break;
-            default: address = OPEN_ALEX + "?search=" + escape(query) + "&per_page=15&" + SELECT;
+            case "pmid": address = OPEN_ALEX + "/pmid:" + escape(query) + "?" + SELECT; break;
+            case "author": address = OPEN_ALEX + "?filter=" + openAlexAuthorFilter(query, phrase) + "&" + paging; break;
+            case "title": address = OPEN_ALEX + "?filter=title.search" + (CHINESE.matcher(query).find() ? "" : ".exact")
+                    + ":" + phrase + "&" + paging; break;
+            default: address = OPEN_ALEX + "?search=" + escape(query) + "&" + paging;
         }
-        boolean single = field.equals("doi");
+        boolean single = field.equals("doi") || field.equals("pmid");
         JSONObject response = getJson(address, single);
-        if (response == null) return new JSONArray();
+        if (response == null) return new Batch();
         JSONArray records = single ? new JSONArray().put(response) : response.getJSONArray("results");
         List<JSONObject> paperList = new ArrayList<>();
-        for (int i = 0; i < records.length() && i < 20; i++)
+        for (int i = 0; i < records.length() && i < PAGE_SIZE; i++)
             paperList.add(openAlexPaper(records.getJSONObject(i)));
-        JSONArray hits = matched(paperList, query, field);
-        if (!field.equals("any") || !query.matches("[\u3400-\u9fff]{2,4}")) return hits;
-        for (int i = 0; i < hits.length(); i++)
-            if (key(value(hits.getJSONObject(i), "title")).contains(query)) return hits;
+        JSONObject meta = response.optJSONObject("meta");
+        Batch hits = filteredPage(paperList, query, field, page, meta == null ? 0 : meta.optLong("count"));
+        if (!authorFallback) return hits;
+        if (field.equals("author")) return new Batch(hits.rows, hits.hasMore, "author");
+        if (page > 1 && !cursor.equals("both")) return hits;
+        for (int i = 0; page == 1 && i < hits.rows.length(); i++)
+            if (key(value(hits.rows.getJSONObject(i), "title")).contains(query)) return hits;
 
-        // General OpenAlex searches may miss Chinese author names.
-        JSONArray authors = openAlex(query, "author");
+        // Preserve valid abstract/journal hits when a secondary author search is unavailable.
+        Batch authors;
+        try {
+            authors = openAlex(query, "author", page, "");
+        } catch (Exception problem) {
+            if (hits.rows.length() == 0 || Thread.currentThread().isInterrupted()) throw problem;
+            return hits;
+        }
+        if (authors.rows.length() == 0 && !authors.hasMore) return hits;
         Set<String> seen = new HashSet<>();
         JSONArray merged = new JSONArray();
-        for (JSONArray group : new JSONArray[] {authors, hits}) {
-            for (int i = 0; i < group.length() && merged.length() < 15; i++) {
+        for (JSONArray group : new JSONArray[] {authors.rows, hits.rows}) {
+            for (int i = 0; i < group.length(); i++) {
                 JSONObject hit = group.getJSONObject(i);
                 String identity = value(hit, "title") + "\u0000" + value(hit, "year") + "\u0000" + value(hit, "doi");
                 if (seen.add(identity)) merged.put(hit);
             }
         }
-        return merged;
+        return new Batch(merged, authors.hasMore || hits.hasMore, authors.hasMore ? (hits.hasMore ? "both" : "author") : "");
     }
 }

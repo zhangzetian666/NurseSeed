@@ -42,7 +42,7 @@ internal sealed partial class Studio : Form
     public Studio(string path, bool testing)
     {
         root = path; test = testing;
-        Text = "护研智核 1.7  ·  NurseSeed";
+        Text = "护研智核 1.8  ·  NurseSeed";
 #if LOCAL_DEMO
         Text += "  ·  仅供本机联调  ·  演示号码 13900000000";
 #endif
@@ -131,7 +131,19 @@ internal sealed partial class Studio : Form
                     case "save": WriteSecret(SpaceFile("workspace"), Arg("state")); break;
                     case "credentials": WriteSecret(SpaceFile("model-key"), Arg("key")); break;
                     case "ask": value = await Sources.Ask(Arg("url"), Arg("model"), ReadSecret(SpaceFile("model-key")), Arg("text")); break;
-                    case "search": value = await Sources.Search(Arg("source"), Arg("query"), Arg("field") is "" ? "any" : Arg("field")); break;
+                    case "search":
+                        {
+                            var source = Arg("source");
+                            var query = Arg("query");
+                            var field = Arg("field");
+                            // Existing calls (including the EXE smoke test) still expect an array.
+                            if (!msg.TryGetProperty("page", out var page))
+                                value = await Sources.Search(source, query, field);
+                            else if (page.ValueKind == JsonValueKind.Number && page.TryGetInt32(out var number))
+                                value = await Sources.SearchPage(source, query, field, number, Arg("cursor"));
+                            else throw new ArgumentException("请使用有效的检索页码。");
+                            break;
+                        }
                     case "verify": value = await Sources.Verify(Arg("doi"), Arg("pmid")); break;
                     case "miniCode": value = await MiniCode(Arg("sha256")); break;
                     case "mini": value = ChooseMini(); break;

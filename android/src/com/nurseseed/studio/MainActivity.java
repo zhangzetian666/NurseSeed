@@ -146,7 +146,7 @@ public final class MainActivity extends Activity {
                         if(op.equals("miniCode"))answer=access.miniCode(account,msg.optString("sha256"));
                         else if(op.equals("ask"))answer=Sources.ask(msg.getString("url"),msg.getString("model"),vault.get("model-"+account),msg.getString("text"));
                         else if(op.equals("verify")) answer=Sources.verify(msg.optString("doi"),msg.optString("pmid"));
-                        else answer=Sources.search(msg.getString("source"),msg.getString("query"),msg.optString("field","any"));
+                        else answer = Sources.search(msg);
                         deliver(generation,id,answer,null);
                     } catch(Exception e){deliver(generation,id,null,e);}
                 });

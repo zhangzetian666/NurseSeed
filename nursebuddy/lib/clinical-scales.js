@@ -1,5 +1,5 @@
 // 量表导读和记录示例。条目原文、评分表及使用条件见各条来源。
-module.exports = [
+const nursingScales = [
   {
     id: 'cs01', type: 'scale', name: '患者健康问卷九项版', abbr: 'PHQ-9', group: '心理健康',
     intro: '用于筛查成人近两周的抑郁症状，记录症状负担及随访变化。筛查结果需要结合临床访谈解释。',
@@ -115,3 +115,4 @@ module.exports = [
     ]
   }
 ]
+if(typeof module!=='undefined')module.exports=nursingScales;

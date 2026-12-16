@@ -19,7 +19,7 @@ if ($LocalDemo) {
     -not [Uri]::TryCreate($AuthUrl, [UriKind]::Absolute, [ref]$origin) -or
     $origin.Port -lt 1) { throw '请使用 -AuthUrl https://服务器域名，可带端口，请勿包含路径或结尾斜杠。' }
 if (-not $OutputDirectory) {
-    $OutputDirectory = Join-Path $PSScriptRoot ($LocalDemo ? '交付/本机联调 1.7' : '交付')
+    $OutputDirectory = Join-Path $PSScriptRoot ($LocalDemo ? '交付/本机联调 1.8' : '交付')
 }
 
 function Invoke-AndroidTool([string]$Executable, [string[]]$Arguments, [string]$SigningPassword) {
@@ -139,7 +139,10 @@ foreach ($lib in $vendors) {
     Copy-Item -LiteralPath "$PSScriptRoot/src/vendor/$lib-LICENSE.txt" -Destination $licenses
 }
 Copy-Item -LiteralPath "$PSScriptRoot/docs/photo-sources.md" -Destination $licenses
-Copy-Item -LiteralPath "$PSScriptRoot/nursebuddy/lib/buddy-data.js" -Destination $ui
+$sharedLibrary = @('buddy-data.js','retrieval.js','clinical-library.js','clinical-more.js','clinical-scales.js','clinical-forms.js','clinical.js','library.js')
+foreach ($item in $sharedLibrary) {
+    Copy-Item -LiteralPath "$PSScriptRoot/nursebuddy/lib/$item" -Destination $ui
+}
 $html = [IO.File]::ReadAllText("$ui/index.html") -replace '<script\s+src="qa\.js"\s*>\s*</script>', ''
 if ($html.Contains('qa.js') -or (Test-Path -LiteralPath "$ui/qa.js")) { throw '正式包不应包含 qa.js。' }
 $utf8 = [Text.UTF8Encoding]::new($false)
@@ -209,7 +212,8 @@ Invoke-AndroidTool $zipalign @('-c', '4', $candidate)
 $check = [IO.Compression.ZipFile]::OpenRead($candidate)
 try {
     if ($check.Entries.FullName.Where({$_.Contains('\')}).Count) {throw 'APK 中存在无法解析的路径。'}
-    $expected = @('assets/auth.txt','assets/ui/buddy-data.js','assets/licenses/photo-sources.md') +
+    $expected = @('assets/auth.txt','assets/licenses/photo-sources.md') +
+        @($sharedLibrary | ForEach-Object { "assets/ui/$_" }) +
         @($uiFiles | ForEach-Object { "assets/ui/$_" }) +
         @($vendors | ForEach-Object { "assets/ui/$_.js"; "assets/licenses/$_-LICENSE.txt" })
     $found = @($check.Entries.FullName.Where({ $_.StartsWith('assets/') }))
@@ -225,7 +229,7 @@ if ($CheckOnly) {
     Write-Output "Android 编译及 $($expected.Count) 项资源检查通过。未签名，未输出安装包。"
 } else {
     New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
-    $target = Join-Path $OutputDirectory ($LocalDemo ? '护研智核 本机联调.apk' : '护研智核 1.7.apk')
+    $target = Join-Path $OutputDirectory ($LocalDemo ? '护研智核 本机联调.apk' : '护研智核 1.8.apk')
     Copy-Item -LiteralPath $candidate -Destination $target -Force
     Get-FileHash -Algorithm SHA256 -LiteralPath $target | Format-List
 }

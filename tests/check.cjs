@@ -54,7 +54,7 @@ const { searchParams, searchScope, projectMatches } = run('({searchParams, searc
 assert.deepEqual([...searchScope('住院患者跌倒', 'auto', 'title')], ['OpenAlex', 'Crossref']);
 assert.deepEqual(
   [...searchScope('pressure injury', 'auto', 'title')],
-  ['PubMed', 'Europe PMC', 'Crossref'],
+  ['PubMed', 'Europe PMC', 'Crossref', 'OpenAlex'],
 );
 assert.equal(searchParams('作者：李小妹', 'auto', 'any').field, 'author');
 assert.equal(searchParams('title: Pressure injury', 'auto', 'any').field, 'title');
@@ -65,7 +65,7 @@ const { paperLinks } = run('({paperLinks})');
 assert.equal(searchParams('PMID: 18332052', 'auto', 'any').query, '18332052[uid]');
 assert.equal(searchParams('https://pubmed.ncbi.nlm.nih.gov/18332052/?ref=test', 'auto', 'any').query, '18332052[uid]');
 assert.equal(searchParams('DOI：10.1136/bmj.n71。', 'auto', 'any').query, '10.1136/bmj.n71');
-assert.deepEqual([...searchScope('18332052[uid]', 'auto', 'any')], ['PubMed']);
+assert.deepEqual([...searchScope('18332052[uid]', 'auto', 'any')], ['PubMed','Europe PMC']);
 const article = parseReferences('TI  - 题1\nUR  - https://pubmed.ncbi.nlm.nih.gov/18332052/', '知网')[0];
 assert.equal(article.pmid, '18332052');
 const encoded = parseReferences('TI  - 题2\nUR  - https://doi.org/10.1111/a%23b%3Fc', '万方')[0];

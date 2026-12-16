@@ -202,3 +202,9 @@
 .nb-card .paper-alert { margin-top:22rpx; }
 .nb-output { padding-top:96rpx; }
 .subnav .plain { margin:0; width:auto; }
+.nb-more-results { margin-top:22rpx; padding:18rpx; color:#046e65; background:#e3f6f1; font-size:28rpx; border-radius:22rpx; }
+.nb-hot-search { font-size:23rpx; gap:14rpx; color:#fff; margin:16rpx 0 18rpx; flex-wrap:wrap; }
+.nb-hot-search text { padding:6rpx 12rpx; color:#154b83; background:#f2f9ff; border-radius:20rpx; }
+.nb-hot-search text:first-child { color:#103f72; background:transparent; font-weight:600; padding-left:3rpx; }
+.nb-help {font-size:23rpx;color:#536b80;line-height:1.55;margin:10rpx 0 15rpx;}
+.nb-suggestion { color:#08665d; padding:12rpx 18rpx; background:#e8f8f4; border-radius:16rpx; font-size:25rpx; margin:10rpx 0; overflow-wrap:anywhere; }

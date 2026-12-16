@@ -351,11 +351,29 @@ function buddyMatches(q) {
     if (!best.rank && doc.category === '汇报提纲') best = rows[1];
     results.push({ id: doc.id, title: doc.title, rank, excerpt: best.line, section: best.i + 1 });
   }
+  if(typeof nursingClinical!=='undefined'){
+    // Only quote a card if the user actually named it or one of its indexed terms.
+    const words = q.replace(/(?:请问|请介绍|能否|帮我|我想了解|介绍一下|什么是|如何理解|是指什么|是什么|有哪些|的定义|的原文|的出处|原文出处|怎么用|如何应用|如何使用|如何测量|怎样测量|如何计分|怎么计分|如何评分|怎么评分|怎么写|如何写|怎么测量|的框架图|的理论基础|[?？。])/g,' ').trim();
+    const hits=words?nursingClinical.search('',words):[];
+    for(const hit of hits.filter(h=>h.rank>=40).slice(0,2)){
+      const card=nursingClinical.byId[hit.id];
+      let section=0;
+      if(/测量|操作性|变量|量表|计分/.test(q)){
+        const selected=card.sections.findIndex(s=>/测量|操作性|变量|计分|总分/.test(s.title));
+        if(selected>=0)section=selected;
+      }else if(card.type==='theory'&&/框架|写法|写|应用|怎么用/.test(q)){
+        section=/框架/.test(q)?4:5;
+      }
+      const ref=card.refs.find(r=>/pubmed\.ncbi\.nlm\.nih\.gov|doi\.org/.test(r.url))||card.refs[0];
+      results.push({id:card.id,title:card.title,rank:hit.rank+40,section:section+1,
+        excerpt:card.lines[section]+'\n出处　'+ref.title+'\n'+ref.url});
+    }
+  }
   results.sort((a, b) => b.rank - a.rank);
   return results.filter((x) => x.rank >= results[0].rank * 0.55).slice(0, 2);
 }
 function chatReadingLinks(message) {
-  const docs = (message.readings || []).map((id) => buddyItems.find((doc) => doc.id === id)).filter(Boolean);
+  const docs = (message.readings || []).map(id => typeof nursingLibrary!=='undefined' ? nursingLibrary.lookup(id) : buddyItems.find(doc=>doc.id===id)).filter(Boolean);
   if (!docs.length) return '';
   return `<div class="pillset">${docs.map((doc) => btn('查看原文 · ' + doc.title, 'buddyView', doc.id, 'book-open', 'chip')).join('')}</div>`;
 }
@@ -400,6 +418,10 @@ function localReply(q, l, matched = []) {
   if (matched.length && !term && /选题|方向|模板|申请书|晋升|讲义|汇报|进修/.test(q)) {
     main = `可以先看《${matched[0].title}》中的具体写法。摘录是教学示例，不能当作你已完成的工作或研究结果。`;
   }
+  if (matched[0] && typeof nursingClinical!=='undefined') {
+    const card = nursingClinical.byId[matched[0].id];
+    if(card)main=card.name+'　'+card.intro;
+  }
   let hint = p ? plan(p)[1] : '可以先新建科研任务，选科室和手头材料。';
   let levelsText = [
     `把问题拆成“关注谁、观察什么、怎样知道发生了变化”。\n下一步，${hint}`,
@@ -418,14 +440,14 @@ const depth = [
   '给出研究纲领、证据缺口和团队分工',
 ];
 pages.chat = () => {
-  const count = typeof buddyItems === 'undefined' ? 0 : buddyItems.length;
+  const count = typeof nursingLibrary !== 'undefined' ? nursingLibrary.combined.length : typeof buddyItems === 'undefined' ? 0 : buddyItems.length;
   const history = chatList().slice(-20).map((m) =>
     `<div class="msg you">${esc(m.q)}</div><div class="stack">
        <div class="between wrap"><small>${esc(m.source)}　·　L${m.l}　·　${esc(m.signal || '手动选择')}　·　建议需复核</small>
        ${btn('查相关文献', 'chatLookup', chatLookupTerm(m.q), 'search', 'link')}</div>
        ${chatReadingLinks(m)}<div class="msg">${esc(m.a)}</div></div>`,
   ).join('');
-  const samples = ['什么是 PICO？', 'ICU 谵妄筛查如何选题？', '科研项目申请书怎么写？', '如何做文献检索？', '我该怎样选择统计方法？'];
+  const samples = ['什么是心理弹性？','舒适理论怎么用？','什么是 PICO？', 'ICU 谵妄筛查如何选题？', '科研项目申请书怎么写？', '如何做文献检索？', '我该怎样选择统计方法？'];
   return `<div class="narrow stack">${title('科研助手', p ? p.topic : '通用咨询 · 创建项目后可结合项目材料回答',
     btn('回答偏好', 'profile', '', 'sliders-horizontal'))}
     <div class="card stack">
@@ -436,7 +458,7 @@ pages.chat = () => {
         ${goBtn('浏览 ' + count + ' 份科研资料', 'buddy', 'book-open', 'soft')}
         ${btn('联网查文献', 'chatLookup', '', 'search', 'soft')}</div><small>本地解答无需联网</small></div>
       <div class="stack" id="history" style="max-height:40vh;overflow:auto">${history ||
-        `<h3>想先弄清哪个问题？</h3>${note('本地解答可匹配选题、文书范文、汇报讲稿和科研术语，点原文可阅读全文并下载 Word。教学材料不能替代论文证据。')}`}</div>
+        `<h3>想先弄清哪个问题？</h3>${note('本地解答可查概念、理论、量表、选题和文书资料。点原文可核对出处并下载 Word。教学材料不能替代论文证据。')}`}</div>
       <div class="pillset">${btn('引导我提问', 'clarify', '', 'wand-sparkles', 'soft')}${samples.map((s) => btn(s, 'prompt', s, '', 'chip')).join('')}</div>
       ${area('q', '', '输入研究问题，请勿提供患者身份信息。', 3, 'maxlength="1800"')}
       <div class="between wrap"><small id="qscore">${p ? '已关联项目 · ' + p.papers.filter((x) => x.status === '纳入').length + ' 篇纳入文献' : '可先描述科室、关注对象与想观察的结果'}</small>

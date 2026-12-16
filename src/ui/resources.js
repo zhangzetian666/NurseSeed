@@ -175,7 +175,7 @@ pages.mine = () =>
 pages.favorites = () => {
   const web = services.filter((x) => isFavorite(x.id)),
     local = deckTemplates.filter((x) => isFavorite(x.id)),
-    buddy = buddyItems.filter((x) => isFavorite(x.id));
+    buddy = nursingLibrary.combined.filter((x) => isFavorite(x.id));
   return (
     title(
       '我的收藏',
@@ -197,56 +197,110 @@ actions.likedDocs = () => {
 };
 let buddyType = '全部',
   buddySearch = '';
-const buddyCategories = ['全部', ...new Set(buddyItems.map((x) => x.category)), '已收藏'];
-function buddyExcerpt(x, term) {
-  const text = x.lines.find((s) => term && s.toLowerCase().includes(term)) || x.lines[0] || x.summary;
-  const pos = term ? text.toLowerCase().indexOf(term) : -1;
-  const start = Math.max(0, pos - 22);
-  return (start ? '…' : '') + text.slice(start, start + 82).replace(/\n/g, '　') +
-    (text.length > start + 82 ? '…' : '');
-}
-function buddyRows() {
-  const term = buddySearch.trim().toLowerCase();
-  let list = buddyItems.filter(
-    (x) =>
-      (buddyType === '全部' || (buddyType === '已收藏' ? isFavorite(x.id) : x.category === buddyType)) &&
-      [x.title, x.summary, ...x.lines].join(' ').toLowerCase().includes(term),
-  );
-  return list.length
-    ? `<div class="trio">${list.map((x) => `<section class="card stack"><div class="between">${tag(x.category, 'green')}${btn(isFavorite(x.id) ? '已收藏' : '收藏', 'star', x.id, 'star', isFavorite(x.id) ? 'link saved' : 'link')}</div><h3>${esc(x.title)}</h3><small class="grow">${esc(buddyExcerpt(x, term))}</small><div class="between">${btn('查看内容', 'buddyView', x.id, 'book-open', 'link')}${btn('下载 Word', 'buddyWord', x.id, 'download', 'soft')}</div></section>`).join('')}</div>`
-    : note('没有找到资料，试试其他关键词或分类。');
+const buddyCategories = ['全部',...nursingClinical.tabs.map(x=>x.name),...nursingLibrary.groups.map(x=>x.name),'已收藏'];
+const buddyFile = id=>nursingLibrary.lookup(id);
+const buddyExamples=['心理弹性','自护理论','Morse','作者：Bandura','压疮 AND Braden'];
+let buddyLimit=18;
+function buddyRows(){
+  const favorites=buddyType==='已收藏';
+  const list=nursingLibrary.items(favorites?S.favorites || []:null,favorites?'全部':buddyType,buddySearch,S.favorites || []);
+  if(!list.length)return '<div class="card empty"><h3>这里没有匹配的资料</h3>'+
+    (buddyType!=='全部'?btn('在全部资料中查找','buddyType','全部','library','link'):'<p>可试试简称、少量关键词，或点「联网查文献」查询公开学术索引。</p>')+
+    btn('重置筛选','buddyExample','','rotate-ccw','link')+'</div>';
+  const cards=list.slice(0,buddyLimit).map(row=>{
+    const x=buddyFile(row.id);
+    return '<section class="card stack buddyHit"><div class="between">'+tag(x.category,'green')+
+      btn(row.liked?'已收藏':'收藏','star',x.id,'star',row.liked?'link saved':'link')+'</div>'+
+      '<div><h3>'+esc(x.title)+'</h3>'+(x.type?'<small>'+esc(x.abbr)+'</small>':'')+'</div>'+
+      '<p class="grow">'+esc(row.summary)+'</p>'+
+      '<div class="between wrap">'+btn(x.type?'正文与出处':'查看内容','buddyView',x.id,'book-open','link')+
+      btn('下载 Word','buddyWord',x.id,'download','soft')+'</div></section>';
+  }).join('');
+  return '<div class="between wrap"><h3>'+esc(buddyType)+' · '+list.length+' 份</h3>'+(list.length>buddyLimit?'<small>显示前 '+buddyLimit+' 份</small>':'')+'</div>'+
+    '<div class="trio">'+cards+'</div>'+(list.length>buddyLimit?'<div class="empty">'+btn('继续浏览','buddyMore','','chevron-down')+'</div>':'');
 }
 pages.buddy = () =>
-  title(
-    'nursebuddy · 护理科研资料库',
-    `${buddyItems.length} 份原创资料，支持在本机预览、收藏和重复下载。`,
-    btn('手机扫码', 'buddyQR', '', 'qr-code') + goBtn('开始选题', 'topic', 'lightbulb', 'primary'),
-  ) +
-  `<div class="stack"><div class="buddySearchLine">${inp('buddySearch', buddySearch, '在本机资料中搜索', 'type="search" aria-label="搜索本机资料"')}${primary('联网查文献', 'buddyOnline', '', 'search')}</div><small>输入时筛选本机资料。点击「联网查文献」会把检索词发送到公开文献索引，请勿输入个人信息。</small><div class="pillset">${buddyCategories.map((s) => btn(s, 'buddyType', s, '', 'chip ' + (s === buddyType ? 'active' : ''))).join('')}</div><div id="buddyList">${buddyRows()}</div></div>`;
+  title('nursebuddy · 护理科研资料库',
+    nursingLibrary.combined.length+' 份本机资料，含 '+nursingClinical.tabs[0].count+' 个概念、'+nursingClinical.tabs[1].count+' 个理论、量表导读及教学文档。',
+    btn('手机扫码','buddyQR','','qr-code')+goBtn('开始选题','topic','lightbulb','primary'))+
+  '<div class="stack"><section class="card stack"><div class="buddySearchLine">'+
+  inp('buddySearch',buddySearch,'概念、理论、作者、题名片段、DOI 或 PMID','type="search" maxlength="220" aria-label="搜索本机资料"')+
+  primary('联网查文献','buddyOnline','','search')+'</div>'+
+  '<small>输入时仅查本机。空格或 AND 同时匹配多个词，OR 匹配其中一个。点击「联网查文献」会向公开索引发送检索词，请勿填写身份信息。</small>'+
+  '<div class="pillset"><small>试试</small>'+buddyExamples.map(s=>btn(s,'buddyExample',s,'','chip')).join('')+'</div></section>'+
+  '<div class="pillset">'+buddyCategories.map(s=>btn(s,'buddyType',s,'','chip '+(s===buddyType?'active':''))).join('')+
+  '</div><div class="stack" id="buddyList">'+buddyRows()+'</div></div>';
 actions.buddyOnline = () => actions.onlineQuery(val('buddySearch'));
 actions.buddyQR = () => showQr('mini');
-actions.buddyType = (v) => {
-  buddyType = v;
-  render();
-};
-inputs.buddySearch = (v) => {
-  buddySearch = v;
-  $('buddyList').innerHTML = buddyRows();
+actions.buddyType = (v) => {buddyType=v;buddyLimit=18;render();};
+actions.buddyExample = v => {buddySearch=v;actions.buddyType('全部');};
+function refreshLibrary(){
+  $('buddyList').innerHTML=buddyRows();
   icons();
+}
+actions.buddyMore=()=>{buddyLimit+=18;refreshLibrary();};
+inputs.buddySearch = (v) => {buddySearch=v;buddyLimit=18;refreshLibrary();};
+function cardReferences(x){
+  return '<section class="readerRefs"><h3>来源与原文</h3><small>查摘要只发送这条文献的公开编号。部分原文需订阅。</small>'+
+    nursingClinical.provenance(x).map((ref,i)=>{
+      const openable=/^https:\/\/(?:pubmed\.ncbi\.nlm\.nih\.gov|doi\.org|pmc\.ncbi\.nlm\.nih\.gov|www\.ncbi\.nlm\.nih\.gov)\//i.test(ref.url);
+      return '<div class="readerRef"><strong>'+(i+1)+'. '+esc(ref.title)+'</strong>'+
+        '<div class="address">'+esc(ref.url)+'</div><div class="row wrap">'+
+        (ref.query&&!/^PMC\d+$/i.test(ref.query)?btn('查摘要','onlineQuery',ref.query,'search','link'):'')+
+        (openable?btn(ref.label,'open',ref.url,'external-link','link'):'')+
+        btn('复制出处','copySource',x.id+'|'+i,'copy','link')+'</div></div>';
+    }).join('')+'</section>';
+}
+actions.copySource=async key=>{
+  const [id,n]=key.split('|'),ref=buddyFile(id)?.refs?.[+n];
+  if(!ref)return;
+  const source=ref.title+'\n'+ref.url;
+  try {await navigator.clipboard.writeText(source);toast('出处与链接已复制');}
+  catch(_){
+    const box=document.createElement('textarea');
+    box.readOnly=true;box.value=source;
+    $('modalError').replaceChildren(box);
+    box.focus();box.select();
+    if(document.execCommand('copy')){box.remove();toast('出处与链接已复制');}
+    else toast('请复制下方已选中的出处');
+  }
 };
-const buddyFile = (id) => buddyItems.find((x) => x.id === id);
-actions.buddyView = (id) => {
-  let x = buddyFile(id);
-  modal(
-    x.title,
-    note(x.summary) + (x.lines.some((line) => line.includes('PMID 18332052'))
-      ? `<div class="pillset">${btn('在线查看题录与摘要', 'onlineQuery', '10.1136/bmj.39499.546030.BE', 'search', 'chip')}${paperButtons({ pmid: '18332052', doi: '10.1136/bmj.39499.546030.BE', full: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC2287238/' })}</div>`
-      : '') + `<div class="text">${esc(x.lines.join('\n\n'))}</div>`,
-    btn('返回', 'close') + primary('下载 Word', 'buddyWord', id, 'download'),
-  );
-};
+let readingTrail=[];
+actions.buddyRelated=id=>{readingTrail.push($('readingId').dataset.id);showReading(id);};
+actions.buddyPrevious=()=>showReading(readingTrail.pop());
+actions.buddyView=id=>{readingTrail=[];showReading(id);};
+function showReading(id){
+  const x=buddyFile(id);
+  if(!x)return;
+  const foot=btn('关闭','close')+primary('下载 Word','buddyWord',id,'download');
+  if(!x.type){
+    modal(x.title,
+      note(x.summary)+(x.lines.some(line=>line.includes('PMID 18332052'))?
+      '<div class="pillset">'+btn('在线查看题录与摘要','onlineQuery','10.1136/bmj.39499.546030.BE','search','chip')+
+      paperButtons({pmid:'18332052',doi:'10.1136/bmj.39499.546030.BE',full:'https://pmc.ncbi.nlm.nih.gov/articles/PMC2287238/'})+'</div>':'')+
+      '<div class="text">'+esc(x.lines.join('\n\n'))+'</div>',foot);
+    return;
+  }
+  const neighbors=nursingClinical.neighbors(x);
+  const section = (t,b)=>'<section class="readerSection"><h3>'+esc(t)+'</h3><div class="text">'+esc(b)+'</div></section>';
+  modal(x.name,'<article id="readingId" data-id="'+esc(x.id)+'"><div class="between wrap">'+
+    (readingTrail.length?btn('返回上篇','buddyPrevious','','chevron-left','link'):'')+
+    tag(x.group,'green')+'<small>'+esc(x.abbr)+'</small>'+btn('查看出处','showSources','','bookmark','link')+'</div>'+
+    '<p class="readerLead">'+esc(x.intro)+'</p>'+
+    x.sections.map(s=>section(s.title,s.body)).join('')+
+    (x.fields?section('记录项目 · 教学练习',x.fields.map(f=>f.label+'　'+f.options.join(' / ')).join('\n')):'')+
+    cardReferences(x)+(neighbors.length?'<div class="readerSection"><h3>相关资料</h3><div class="pillset">'+
+      neighbors.map(n=>btn(n.name,'buddyRelated',n.id,'','chip')).join('')+'</div></div>':'')+
+    '<small>仅供科研与教学参考，请核对原文、量表授权和本机构规范。</small></article>',foot);
+}
+actions.showSources=()=>$('readingId').querySelector('.readerRefs').scrollIntoView({block:'start'});
 actions.buddyWord = async (id) => {
-  let x = buddyFile(id);
+  const x=buddyFile(id);
+  if(!x)return;
   if ($('modal').open) closeModal();
-  await word('nursebuddy · ' + x.title, [x.summary, ...x.lines].join('\n\n'));
+  const content=x.type?[x.abbr+' · '+x.group,x.intro,...x.sections.flatMap(s=>['## '+s.title,s.body]),
+    ...(x.fields?['## 记录项目 · 教学练习',...x.fields.map(f=>f.label+'　'+f.options.join(' / '))]:[]),
+    '## 来源与原文',...x.refs.map((r,i)=>(i+1)+'. '+r.title+'\n'+r.url),
+    '本资料供科研与教学参考，请核对原文、授权和本机构规范。']:[x.summary,...x.lines];
+  await word('nursebuddy · '+x.title,content.join('\n\n'));
 };

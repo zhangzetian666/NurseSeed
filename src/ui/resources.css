@@ -635,3 +635,15 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+#buddyList .buddyHit { min-width:0; gap:10px; padding:18px; overflow-wrap:anywhere; }
+.buddyHit p { line-height:1.7; color:#425e70; font-size:14px; }
+#modal:has(#readingId) { width:min(820px,94vw); }
+#readingId { line-height:1.85; overflow-wrap:anywhere; }
+#readingId .readerLead { margin:14px 0 0; padding:14px 18px; background:#ebf8f5; border-left:3px solid var(--t); border-radius:4px; font-size:16px; }
+.readerSection,.readerRefs { padding:18px 0 0; }
+.readerSection h3,.readerRefs h3 { color:#174763; margin:0 0 6px; font-size:16px; }
+.readerSection .text { font-size:15px; line-height:1.85; }
+.readerRef { padding:12px 0; border-bottom:1px solid var(--line); }
+.readerRef .address { font-size:13px; color:#536e80; margin:4px 0; user-select:all; }
+.readerRef .link { font-size:13px; }
+#readingId>small { display:block; padding-top:16px; }

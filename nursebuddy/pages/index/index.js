@@ -1,5 +1,6 @@
 const lib = require('../../lib/library');
 const literature = require('../../lib/literature');
+const retrieval = require('../../lib/retrieval');
 const words = require('../../lib/word-data');
 const featuredIds = ['nb016', 'nb027', 'nb041', 'nb003', 'nb018', 'nb042'];
 const example = ['老年住院患者', '宣教后复述确认', '病区常规宣教', '住院期间每千患者日跌倒次数'];
@@ -16,18 +17,19 @@ function store(key, value) {
 }
 const moveFirst = (id, ids) => [id].concat(ids.filter((other) => other !== id));
 const scroll = (scrollTop = 0) => wx.pageScrollTo({ scrollTop, duration: 0 });
-const newSearch = () => ({ papers: [], paperErrors: [], paperBusy: false, paperSent: false, openPaper: -1 });
+const newSearch = () => ({ papers: [], paperErrors: [], paperBusy: false, paperSent: false, paperHasMore: false, paperRetry:false, paperCanSkip:false, paperCapped:false, openPaper: -1 });
 const snippet = (text, size) => text.length > size ? text.slice(0, size) + '…' : text;
 const bench = require('../../lib/workbench');
 Page(Object.assign({}, bench.methods, {
   data: Object.assign(newSearch(), bench.data, {
-    count: lib.all.length,
+    count: lib.combined.length,
+    sampleSearches:['心理弹性','自护理论','Morse','照护负担'],
     tabs: [
       { id:0, name:'首页', icon:'navhome' }, { id:4, name:'量表库', icon:'navscale' },
       { id:5, name:'理论库', icon:'navtheory' }, { id:3, name:'我的', icon:'navuser' },
     ],
     tab: 0, view: 'main', q: '', section: '全部',
-    groups: lib.groups,
+    groups: lib.categories,
     quick: [
       { name: '文书模板', kind: 'form' }, { name: '汇报提纲', kind: 'slides' },
       { name: '术语速查', kind: 'term' }, { name: '科研自测', kind: 'quiz' },
@@ -37,7 +39,7 @@ Page(Object.assign({}, bench.methods, {
     fields: ['研究对象', '干预或暴露', '对照条件', '结局及时间'],
     letters: ['P', 'I', 'C', 'O'], hints: example, pico: empty(), result: '', draft: false,
     termQuery: '', termRows: [], termCount: lib.terms('').length,
-    paperQuery: '', paperField: 0,
+    paperQuery: '', paperField: 0, englishHint:'',
     paperFields: [
       { id: 'any', name: '关键词', hint: '输入中英文关键词', example: '老年患者跌倒' },
       { id: 'title', name: '题名', hint: '输入部分题名', example: 'pressure injury' },
@@ -103,6 +105,9 @@ Page(Object.assign({}, bench.methods, {
   },
   go(e) {
     this.switchTab(Number(e.currentTarget.dataset.tab));
+  },
+  exampleSearch(e) {
+    this.search({detail:{value:e.currentTarget.dataset.query}});
   },
   search(e) {
     this.setData({ q: e.detail.value });
@@ -239,7 +244,8 @@ Page(Object.assign({}, bench.methods, {
     // An older request can finish after a new query or after the view closes.
     this.searchNumber++;
     this.paperRows = [];
-    this.setData(Object.assign(newSearch(), { paperQuery, paperField, sourcePreview:null }));
+    this.paperSearch = null;
+    this.setData(Object.assign(newSearch(), { paperQuery, paperField, sourcePreview:null, englishHint:paperField===0?retrieval.english(paperQuery):'' }));
   },
   choosePaperField(e) {
     const field = Number(e.currentTarget.dataset.index);
@@ -251,26 +257,42 @@ Page(Object.assign({}, bench.methods, {
   clearPapers() {
     this.resetPapers('', this.data.paperField);
   },
+  fillEnglish(){
+    if(this.data.englishHint)this.resetPapers(this.data.englishHint,0);
+  },
   fillPaperExample(e) {
     const field = Number(e.currentTarget.dataset.index);
     this.resetPapers(this.data.paperFields[field].example, field);
   },
-  findPapers() {
+  findPapers() {return this.runSearch(false);},
+  morePapers() {return this.runSearch(true);},
+  otherPapers() {return this.runSearch(true,true);},
+  runSearch(more,skipFailed=false) {
     const { paperQuery, paperBusy, paperField, paperFields } = this.data;
     if (paperBusy) return;
     if (!paperQuery.trim()) return toast('请先输入检索词');
+    if (more && (!this.paperSearch || !this.data.paperHasMore)) return;
     const number = ++this.searchNumber;
-    this.paperRows = [];
-    this.setData(Object.assign(newSearch(), { paperSent: true, paperBusy: true }));
-    return literature.search(paperQuery, paperFields[paperField].id, ({ rows, errors }) => {
-      if (number !== this.searchNumber) return;
+    if (!more) {
+      this.paperRows = [];
+      this.paperSearch = null;
+      this.setData(Object.assign(newSearch(), {paperSent:true}));
+    }
+    this.setData({paperBusy:true});
+    const update = ({rows,errors,hasMore,retry,capped,canSkip}) => {
+      if(number !== this.searchNumber)return;
       this.paperRows = rows;
       this.renderPapers(this.data.openPaper);
-      this.setData({ paperErrors: errors });
-    }).then(() => {
-      if (number === this.searchNumber) this.setData({ paperBusy: false });
+      this.setData({paperErrors:errors,paperHasMore:!!hasMore,paperRetry:!!retry,paperCapped:!!capped,paperCanSkip:!!canSkip});
+    };
+    const pending = more ? this.paperSearch.more(update,skipFailed) : literature.search(paperQuery,paperFields[paperField].id,update);
+    return pending.then(result=>{
+      if(number !== this.searchNumber)return;
+      this.paperSearch=result;
+      if(result && result.rows)update(result);
+      this.setData({paperBusy:false});
     }).catch(() => {
-      if (number === this.searchNumber) this.setData({ paperBusy: false, paperErrors: ['未能读取文献，请稍后重试。'] });
+      if(number === this.searchNumber)this.setData({paperBusy:false,paperErrors:['未能读取文献，请稍后重试。']});
     });
   },
   renderPapers(openPaper) {

@@ -13,7 +13,7 @@ const api = 'http://127.0.0.1:18987';
 const phone = '13900000000';
 const executable = process.argv[2]
   ? path.resolve(process.argv[2])
-  : path.resolve(__dirname, '../../交付/本机联调 1.7/护研智核管理后台.exe');
+  : path.resolve(__dirname, '../../交付/本机联调 1.8/护研智核管理后台.exe');
 const password = () => crypto.randomBytes(24).toString('base64url');
 
 async function withBackend(profile, test) {

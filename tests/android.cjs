@@ -6,7 +6,7 @@ const pw = require('playwright'),
   assert = require('node:assert/strict');
 (async () => {
   const zip = require('../src/vendor/jszip.js');
-  const apk = await zip.loadAsync(fs.readFileSync(process.argv[2] || '交付/护研智核 1.7.apk'));
+  const apk = await zip.loadAsync(fs.readFileSync(process.argv[2] || '交付/护研智核 1.8.apk'));
   const real = path.resolve('build/android-smoke');
   fs.mkdirSync(real, { recursive: true });
   assert(!apk.file('assets/ui/qa.js'));

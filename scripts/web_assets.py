@@ -77,7 +77,7 @@ def build(destination):
 
 
 if __name__ == '__main__':
-    output = ROOT / '交付' / 'NurseSeed-web-1.7.zip'
+    output = ROOT / '交付' / 'NurseSeed-web-1.8.zip'
     output.parent.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         stage = Path(tmp) / 'app'
